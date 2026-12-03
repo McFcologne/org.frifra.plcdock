@@ -1,0 +1,30 @@
+# Synology Container Manager: runs a prebuilt image, with the data on the volume. Import the file
+# target/plcdock-<version>-amd64.tar from scripts/image.sh amd64 under Container Manager > Image > Import.
+# The console, setup and REST API listen on 8083; Web Station can publish it as HTTPS (a reverse proxy, see the README).
+# Create a project with this file in /volume1/docker/plcdock; set PLCDOCK_ADMIN_PASSWORD (Container Manager does not
+# always read a .env, then write the password into the file on the NAS, never into Git).
+name: plcdock
+
+services:
+  plcdock:
+    container_name: plcdock
+    image: plcdock:amd64
+    restart: unless-stopped
+    ports:
+      - "8083:8083"   # console, setup and REST API
+      - "100-109:100-109"   # capture endpoints, one port per PLC (Settings > Developer, Allow other computers); idle until switched on
+    environment:
+      # Creates the administrator on the first start when none exists. An existing administrator is never changed.
+      PLCDOCK_ADMIN_USER: ${PLCDOCK_ADMIN_USER:-admin}
+      PLCDOCK_ADMIN_PASSWORD: ${PLCDOCK_ADMIN_PASSWORD:?Set PLCDOCK_ADMIN_PASSWORD in .env}
+      TZ: Europe/Berlin
+    volumes:
+      # Settings, history and logs; the container user (UID 8083) needs write access. It contains the settings with
+      # password hashes: keep it private.
+      - /volume1/docker/plcdock/data:/data
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0   # lets the unprivileged container user listen on ports 100 to 109
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

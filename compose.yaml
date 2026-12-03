@@ -1,0 +1,49 @@
+# Compose project (stack) name; without it Docker Desktop shows the folder name.
+name: plcdock
+
+services:
+  plcdock:
+    container_name: plcdock
+    # PLCDOCK_IMAGE=<registry>/plcdock:latest in .env uses a published image instead of building.
+    image: ${PLCDOCK_IMAGE:-plcdock:latest}
+    # Every `up` builds again (the layers are cached, so it is quick); a changed manual or source always arrives.
+    # With PLCDOCK_IMAGE set, put PLCDOCK_PULL_POLICY=missing in .env to use the published image as it is.
+    pull_policy: ${PLCDOCK_PULL_POLICY:-build}
+    build:
+      context: .
+      # The commit and its date for the footer of the manual PDF.
+      additional_contexts:
+        git: ./.git
+      args:
+        # PLCDOCK_MANUAL=skip builds without the manual (PDF and pictures; quicker, for local tests).
+        MANUAL: ${PLCDOCK_MANUAL:-full}
+    restart: unless-stopped
+    ports:
+      # Console, setup and REST API. PLCDOCK_PUBLISH_ADDRESS=127.0.0.1 limits it to this host.
+      - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:8083:8083"
+      # Capture endpoints (Settings > Developer: one port per PLC from 100 on, "Allow other computers"): a COM port
+      # driver or easySoft on another machine reaches a PLC through PlcDock here. Nothing listens until the endpoint
+      # is switched on; the IP whitelist of the Access tab applies. PLCDOCK_CAPTURE_PORTS changes the host ports
+      # (ten ports, for example 200-209).
+      - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:${PLCDOCK_CAPTURE_PORTS:-100-109}:100-109"
+    environment:
+      # Creates the administrator on the first start when none exists (the setup is open on localhost only, which
+      # a container is not). An existing administrator is never changed.
+      PLCDOCK_ADMIN_USER: ${PLCDOCK_ADMIN_USER:-admin}
+      PLCDOCK_ADMIN_PASSWORD: ${PLCDOCK_ADMIN_PASSWORD:?Set PLCDOCK_ADMIN_PASSWORD in .env}
+      TZ: ${TIME_ZONE:-Europe/Berlin}
+    volumes:
+      # Settings, history and logs stay on the host and survive image rebuilds. It contains the settings with
+      # password hashes: keep it private. The container user (UID 8083) needs write access.
+      - type: bind
+        source: ${PLCDOCK_DATA_PATH:-./docker.data}
+        target: /data
+        bind:
+          create_host_path: true
+    sysctls:
+      # lets the unprivileged container user listen on ports 100 to 109
+      net.ipv4.ip_unprivileged_port_start: 0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
