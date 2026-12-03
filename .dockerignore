@@ -1,0 +1,12 @@
+target
+.git
+.idea
+.env
+logs
+data
+docker.data
+local-data
+e60
+docs/e60
+plcdock-*.json
+tools/docs/node_modules

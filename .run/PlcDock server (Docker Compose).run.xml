@@ -1,0 +1,20 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="PlcDock server (Docker Compose)" type="docker-deploy" factoryName="docker-compose.yml" server-name="Docker">
+    <deployment type="docker-compose.yml">
+      <settings>
+        <option name="envVars">
+          <list>
+            <!-- The password and the rest come from .env (PLCDOCK_ADMIN_PASSWORD, PLCDOCK_DATA_PATH, ...). -->
+            <DockerEnvVarImpl>
+              <option name="name" value="PLCDOCK_MANUAL" />
+              <option name="value" value="full" />
+            </DockerEnvVarImpl>
+          </list>
+        </option>
+        <option name="commandLineOptions" value="--build" />
+        <option name="sourceFilePath" value="compose.yaml" />
+      </settings>
+    </deployment>
+    <method v="2" />
+  </configuration>
+</component>

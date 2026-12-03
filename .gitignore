@@ -1,0 +1,60 @@
+/target/
+/application-local.properties
+/plcdock-adapters.json
+/plcdock-adapters.json.tmp
+/plcdock-security.json
+/plcdock-security.json.tmp
+/plcdock-history.json
+/plcdock-history.json.tmp
+/plcdock-settings.json
+/plcdock-settings.json.tmp
+/plcdock-logins.json
+/plcdock-logins.json.tmp
+/logs/
+
+# local data (customer/house projects), never committed
+/local-data/
+/docs/e60/
+/e60/
+
+# IntelliJ IDEA (local settings are not shared)
+.idea/
+*.iml
+*.iws
+*.ipr
+/out/
+.vscode/
+.DS_Store
+/docker.data/
+/.env
+
+# imported easySoft project files
+/projects/
+
+# private working notes, never committed
+/EASY_SOFT_REPLACEMENT_PLAN.md
+/OPEN_SOURCE_READINESS.md
+/Claude outputs/
+
+# base project saved with the vendor tool, supply your own (see examples/e60/README.md)
+/examples/e60/empty-easy819.e60
+
+# Synthetic device candidates await an easySoft open-and-save validation.
+/examples/e60/candidates/
+
+# wire proxy captures may contain passwords and project data
+/wire-logs/
+
+# capture endpoint recordings may contain passwords and project data
+/capture/
+
+# vendor DLL fetched for the probe package, never committed
+/probe/
+
+/tools/docs/node_modules/
+/tools/docs/package-lock.json
+
+# Browser test dependencies and diagnostics (the test sources and lockfile are tracked)
+/e2e/node_modules/
+/e2e/playwright-report/
+/e2e/test-results/
