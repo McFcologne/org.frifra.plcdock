@@ -1,0 +1,10 @@
+{
+  "name": "plcdock-docs",
+  "private": true,
+  "description": "Takes the pictures of the user manual (docs/manual) from a demo server and makes the API reference from the Swagger file; see scripts/docs.sh.",
+  "devDependencies": {
+    "pagedjs": "^0.4.3",
+    "playwright": "1.59.1",
+    "yaml": "2.8.1"
+  }
+}
