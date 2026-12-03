@@ -1,0 +1,7 @@
+/* The link to the specification sits at the right of the title, on top of the Swagger card */
+.api-wrap { position: relative; max-width: calc(var(--content-width) - 52px); width: calc(100% - 52px); margin: 24px auto 40px; align-self: center; }
+.api-wrap .yaml-link { position: absolute; z-index: 2; top: 58px; right: 24px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 2px solid var(--accent); border-radius: 4px;
+  background: #fff; color: var(--accent); font: 700 14px/1 var(--sans); text-decoration: none; transition: background .15s, color .15s; }
+.api-wrap .yaml-link:hover { background: var(--accent); color: var(--on-accent); }
+#swagger-ui { background: #fff; color: #3b4151; width: 100%; border: 1px solid var(--border); border-radius: 12px; }
+#swagger-ui .topbar { display: none; }

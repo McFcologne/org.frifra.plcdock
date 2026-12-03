@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API · PlcDock</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="img/swagger-favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="img/swagger-favicon-16.png">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="css/swagger.css">
+  <link rel="stylesheet" href="lib/swagger-ui.css">
+</head>
+<body>
+  <header id="header" class="appbar" data-page="api"></header>
+  <script>initHeader();</script>
+
+  <div class="api-wrap">
+    <a class="yaml-link" href="openapi.yaml" download><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>openapi.yaml</a>
+    <div id="swagger-ui"></div>
+  </div>
+
+  <!-- translate now, not after the heavy library has loaded -->
+  <script>translatePage();</script>
+  <script src="lib/swagger-ui-bundle.js"></script>
+  <script src="js/shared.js"></script>
+  <script src="js/swagger-init.js"></script>
+</body>
+</html>

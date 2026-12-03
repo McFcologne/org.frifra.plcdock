@@ -1,0 +1,235 @@
+{
+  "_comment": "Device code -> model/family/version. Entries exist only for codes seen in sample files or documented in public manuals. null = unknown.",
+  "devices": [
+    {
+      "code": 3,
+      "model": "EASY 412-AC-RC",
+      "family": "easy400",
+      "version": null,
+      "grid": {
+        "rows": 41,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
+    },
+    {
+      "code": 511,
+      "model": "EASY 512-AB-RC",
+      "family": "easy500",
+      "version": null,
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "sample"
+    },
+    {
+      "code": 602,
+      "model": "EASY 512-AC-RC",
+      "family": "easy500",
+      "version": null,
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "sample"
+    },
+    {
+      "code": 12,
+      "model": "EASY 618-AC-RC",
+      "family": "easy600",
+      "version": null,
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
+    },
+    {
+      "code": 701,
+      "model": "EASY 719-AB-RC",
+      "family": "easy700",
+      "version": "01",
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "sample"
+    },
+    {
+      "code": 801,
+      "model": "EASY 719-AB-RC",
+      "family": "easy700",
+      "version": "10",
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "sample"
+    },
+    {
+      "code": 47,
+      "model": "EASY 821-DC-TC",
+      "family": "easy800",
+      "version": "01",
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "versionSource": "manual:MN04902001Z 12.8 + pattern",
+      "gridSource": "sample"
+    },
+    {
+      "code": 52,
+      "model": "EASY 819-AC-RC",
+      "family": "easy800",
+      "version": "04",
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "versionSource": "manual:MN04902001Z 12.8 + pattern",
+      "gridSource": "sample"
+    },
+    {
+      "code": 63,
+      "model": "EASY 819-AC-RC",
+      "family": "easy800",
+      "version": "07",
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "versionSource": "easySoft device dialog (single observation)",
+      "gridSource": "sample"
+    },
+    {
+      "code": 65,
+      "model": "EASY 819-DC-RC",
+      "family": "easy800",
+      "version": "07",
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "versionSource": "manual:MN04902001Z 12.8 + pattern",
+      "gridSource": "sample"
+    },
+    {
+      "code": 2607,
+      "model": "EASY 821-DC-TC",
+      "family": "easy800",
+      "version": "10",
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "versionSource": "manual:MN04902001Z 12.8 + pattern",
+      "gridSource": "sample"
+    },
+    {
+      "code": 104,
+      "model": "MFD-AC-CP8-ME",
+      "family": "mfd-titan",
+      "version": null,
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
+    },
+    {
+      "code": 2000,
+      "model": "MFD-CP8-ME",
+      "family": "mfd-titan",
+      "version": null,
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
+    },
+    {
+      "code": 2704,
+      "model": "MFD-AC-CP8-NT",
+      "family": "mfd-titan",
+      "version": null,
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
+    },
+    {
+      "code": 2706,
+      "model": "MFD-80-B+CP8-NT",
+      "family": "mfd-titan",
+      "version": null,
+      "grid": {
+        "rows": 256,
+        "cols": 9
+      },
+      "source": "sample",
+      "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
+    }
+  ],
+  "blockMinVersion": {
+    "easy800": {
+      "source": "manual:MN04902001Z 11/11, chapter 12.8",
+      "01": [
+        "A",
+        "AR",
+        "BV",
+        "C",
+        "CF",
+        "CH",
+        "CI",
+        "CP",
+        "D",
+        "DB",
+        "GT",
+        "HW",
+        "HY",
+        "MR",
+        "OT",
+        "PT",
+        "SC",
+        "T"
+      ],
+      "04": [
+        "BC",
+        "BT",
+        "DC",
+        "FT",
+        "LS",
+        "NC",
+        "PW",
+        "ST",
+        "VC"
+      ],
+      "07": [
+        "JC",
+        "LB",
+        "MX",
+        "PO",
+        "SP",
+        "SR",
+        "TB"
+      ]
+    }
+  }
+}

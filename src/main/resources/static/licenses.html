@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Licenses &amp; notices · PlcDock</title>
+  <link rel="icon" type="image/svg+xml" href="img/plcdock-icon.svg">
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="css/licenses.css">
+</head>
+<body>
+  <header id="header" class="appbar" data-page=""></header>
+  <script>initHeader();</script>
+
+  <main class="page">
+    <div class="page-heading"><div><h2>Licenses &amp; notices</h2><p>Components included in this PlcDock build.</p></div></div>
+    <section class="card">
+      <h2 data-icon="file">PlcDock</h2>
+      <p>Version <span id="version">development</span> · <a href="readme.html">Project README</a></p>
+      <p>Licensed under the <a href="readme.html?doc=LICENSE">MIT License</a>.</p>
+      <p class="note">Third-party components keep their own licenses, listed below.</p>
+    </section>
+    <section class="card">
+      <h2 data-icon="box">Java dependencies</h2>
+      <p class="note">Generated during the build from the resolved runtime dependencies, including transitive dependencies. Test dependencies are excluded.</p>
+      <pre class="license-report" id="java-report"></pre>
+      <p class="notice error" id="java-missing" hidden>License report unavailable. Build the server with Maven to generate it.</p>
+    </section>
+    <section class="card">
+      <h2 data-icon="grid">Container components</h2>
+      <p class="note">Generated from the installed package metadata and notice files when the Docker image is built. Open a component to read its notices.</p>
+      <p class="note" id="container-missing" hidden>No container inventory is available in this local installation. The Docker build adds the Java runtime and system package notices automatically.</p>
+      <ul class="license-components" id="container-list"></ul>
+    </section>
+    <section class="card">
+      <h2 data-icon="globe">Bundled web components &amp; artwork</h2>
+      <p class="note">Swagger UI, marked, github-markdown-css and the fonts are bundled with their own licenses. The notices file lists each one with its source.</p>
+      <p><a href="readme.html?doc=THIRD_PARTY_NOTICES.md">Open the third-party notices</a></p>
+    </section>
+  </main>
+
+  <script src="js/licenses-init.js"></script>
+  <script>translatePage();</script>
+</body>
+</html>

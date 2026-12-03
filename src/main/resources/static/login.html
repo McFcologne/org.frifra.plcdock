@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in · PlcDock</title>
+  <link rel="icon" type="image/svg+xml" href="img/plcdock-icon.svg">
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script defer src="js/login-recovery.js"></script>
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="css/setup.css">
+</head>
+<body>
+  <main class="auth">
+    <form class="auth-card" method="post" action="/login" autocomplete="on">
+      <div class="brand">
+        <img class="logo" src="img/plcdock-icon.svg" alt="">
+        <span><h1><span class="brand-accent">Plc</span>Dock</h1><small>Gateway</small></span>
+      </div>
+      <p id="msg" class="notice"></p>
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" autocomplete="username" autofocus required>
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+      <label class="stay-signed-in"><input type="checkbox" name="remember-me" checked aria-describedby="remember-help"> Stay signed in</label>
+      <small id="remember-help">Remember this browser for 30 days. Renewed automatically while you use PlcDock.</small>
+      <input type="hidden" name="_csrf" id="csrf">
+      <button type="submit">Sign in</button>
+      <div class="auth-foot">
+        <button type="button" class="ghost theme-toggle" data-theme-toggle aria-pressed="false"></button>
+        <button type="button" class="ghost" id="lang-toggle"></button>
+      </div>
+    </form>
+  </main>
+  <script>
+    document.getElementById('csrf').value = cookie('XSRF-TOKEN');
+    const msg = document.getElementById('msg');
+    const q = location.search;
+    if (q.includes('error')) { msg.textContent = t('Invalid username or password.'); msg.className = 'notice error'; }
+    else if (q.includes('logout')) { msg.textContent = t('You have been signed out.'); }
+    const toggle = document.querySelector('[data-theme-toggle]');
+    toggle.textContent = themeLabel();
+    toggle.onclick = toggleTheme;
+    const lang = document.getElementById('lang-toggle');
+    lang.textContent = uiLang() === 'de' ? 'EN' : 'DE';
+    lang.title = t('Switch language');
+    lang.onclick = toggleLang;
+    // The token cookie is set by the response of this page; fill the field once more if it was not there yet
+    if (!cookie('XSRF-TOKEN')) fetch('/internal/session').then(() => { document.getElementById('csrf').value = cookie('XSRF-TOKEN'); });
+  </script>
+</body>
+</html>

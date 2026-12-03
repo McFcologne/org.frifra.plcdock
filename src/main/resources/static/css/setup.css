@@ -1,0 +1,182 @@
+.page { max-width: var(--content-width); width: 100%; margin: 0 auto; padding: 27px 26px 40px; display: grid; gap: 1.25rem; }
+.page h1 { font-size: 1.25rem; font-weight: 600; }
+.grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.2rem 1.4rem; display: grid; gap: .9rem; }
+.note { color: var(--dim); font-size: .85rem; line-height: 1.45; }
+.note.err { color: var(--err); }
+.note.ok { color: var(--ok); }
+
+.folders { list-style: none; display: grid; gap: .4rem; }
+.folder {
+  display: grid; grid-template-columns: 1fr auto; gap: .1rem .6rem; align-items: center;
+  padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+}
+.folder:hover { border-color: var(--accent); }
+.folder.active { border-color: var(--accent); background: var(--accent-bg); }
+.folder .path { font-family: var(--mono); font-weight: 600; }
+.folder .meta { grid-column: 1; color: var(--dim); font-size: .78rem; }
+.folder .dot { grid-row: 1 / span 2; grid-column: 2; }
+
+/* Form fields of the settings pages. The same block stands in VibeDock (static/app.css); both administrations are meant to look alike,
+   so the values are given here and not left to each app's defaults. */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: start; margin: 14px 0; }
+.form-grid .wide { grid-column: 1 / -1; }
+.field { display: grid; gap: 5px; align-content: start; }
+.field > span { min-height: 1.1em; font-size: 12.5px; line-height: 1.2; font-weight: 500; color: var(--dim); }
+.field input { box-sizing: border-box; width: 100%; height: 38px; margin: 0; }
+.field small { color: var(--dim); font-size: 11.5px; }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check input { margin: 0; }
+@media (max-width: 620px) { .form-grid { grid-template-columns: 1fr; } }
+.field-hint { grid-column: 1 / -1; margin: -2px 0 0; color: var(--dim); font-size: 11.5px; }
+
+/* Settings-tab cards: same vertical rhythm as VibeDock's (app.css) — gap off, explicit bottom margins only. */
+.panel .card { gap: 0; }
+.panel .card > h2 { margin: 0 0 16px; }
+.panel .card :is(h3,p,.form-grid,label.check) { margin: 0 0 16px; }
+/* Same text scale as VibeDock's settings cards (its .field input/label come out at 12px/500 — see app.css). */
+.panel .card .note { font-size: 12px; }
+.panel .card .field input { font-size: 12px; font-weight: 500; }
+.section-title { grid-column: 1 / -1; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-top: .4rem; }
+.url-preview { font-family: var(--mono); font-size: .82rem; background: var(--bg); border: 1px dashed var(--border); border-radius: 6px; padding: .5rem .7rem; word-break: break-all; }
+.live-log { height: 22rem; overflow: auto; margin: .6rem 0; padding: .6rem .8rem; font-family: var(--mono); font-size: .8rem; line-height: 1.35; white-space: pre; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.live-p { color: var(--accent); }
+.live-m { color: var(--dim); font-style: italic; }
+.live-n, .live-d { color: var(--dim); }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.toast { min-height: 1.2rem; font-size: .85rem; }
+
+
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+.tabs { display: flex; gap: .1rem; overflow-x: auto; align-items: flex-end; border-bottom: 1px solid var(--border); }
+.tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--dim); padding: .6rem .85rem; font: inherit; cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s; }
+.tab:hover { color: var(--text); }
+.tab-sep { align-self: center; width: 1px; height: 1.8rem; background: var(--dim); opacity: .6; margin: 0 .9rem; }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 6px 12px -8px var(--accent); font-weight: 600; }
+.panel { display: grid; gap: 1.25rem; }
+.panel[hidden] { display: none; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+@media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+
+.d-table { width: 100%; border-collapse: collapse; margin: .6rem 0 .3rem; font-size: .85rem; }
+.d-table th { text-align: left; font-weight: 400; color: var(--dim); font-size: .78rem; padding: .3rem .4rem; border-bottom: 1px solid var(--border); }
+.d-table td { padding: .3rem .4rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.d-table input[type=number] { width: 5.5rem; }
+.d-table input[type=text] { width: 9rem; }
+.d-table .d-status { color: var(--dim); }
+.d-table .d-status.ok { color: var(--ok, #2e7d32); }
+.d-table .d-status.err { color: var(--err, #c62828); }
+.inline-filter { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; color: var(--dim); font-size: .8rem; }
+
+.log-list { list-style: none; max-height: 14rem; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; font-family: var(--mono); font-size: .8rem; }
+.log-list li { padding: .35rem .7rem; border-bottom: 1px solid var(--border); }
+.log-list li:last-child { border-bottom: 0; }
+.log-list li:nth-child(even) { background: var(--bg); }
+.log-list li.empty { color: var(--dim); font-family: inherit; }
+.log-list a { color: var(--text); text-decoration: none; word-break: break-all; }
+.log-list a:hover { color: var(--accent); text-decoration: underline; }
+.d-table td:nth-child(5) { width: 32%; }
+.d-table td:nth-child(6) { white-space: nowrap; }
+.d-table td:nth-child(5) .app-combo.enhanced, .d-table td:nth-child(5) .app-combo.enhanced input { display: block; width: 100%; }
+.d-table .led { display: inline-flex; align-items: center; gap: .35rem; margin-right: .9rem; color: var(--text); }
+.d-table .d-error { color: var(--err); font-size: .78rem; }
+/* Status LEDs: light grey = not connected, bright green = connected, red only for connection errors */
+.d-table .led .dot { width: 11px; height: 11px; box-sizing: border-box; background: #dfe3e8; border: 1.5px solid #6b7480; }
+.d-table .led .dot.ok { background: #2ee66b; border-color: #0f7a35; box-shadow: 0 0 5px rgba(46, 230, 107, .6); }
+.d-table .led .dot.err { background: #ff4d4d; border-color: #9b1c1c; }
+/* Text and headers start where the text inside the fields starts (field padding .6rem + 1px border) */
+.d-table th:nth-child(n+2):nth-child(-n+6),
+.d-table td:nth-child(n+2):nth-child(-n+6):not(:has(input, select)) { padding-left: calc(.4rem + .6rem + 1px); }
+
+/* Test package: setup diagram, numbered steps, compact fields */
+.tp-step { display: grid; gap: .6rem; padding-top: .9rem; border-top: 1px solid var(--border); }
+.tp-step h3 { font-size: .9rem; font-weight: 600; }
+.tp-fields { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: flex-start; }
+.tp-fields .field { width: 13rem; }
+.tp-fields .tp-com { width: 15rem; }
+.tp-fields .tp-host { width: 14rem; }
+.tp-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.tp-table th { text-align: left; font-weight: 400; color: var(--dim); font-size: .78rem; padding: .3rem .6rem .3rem 0; border-bottom: 1px solid var(--border); }
+.tp-table td { padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.tp-table td:first-child { font-weight: 500; white-space: nowrap; }
+.tp-table a { color: var(--accent); text-decoration: none; word-break: break-all; }
+.tp-table a:hover { text-decoration: underline; }
+
+/* Developer: one box at a time, chosen by a second tab row */
+
+/* The diagram follows the chosen listener: forward highlights the adapter path, mock the simulated one */
+
+/* Test setup diagram: cards with icons; the path of the chosen listener (adapter or mock) is highlighted */
+.tp-hint { margin-top: -.2rem; font-size: .78rem; }
+.df { display: block; width: 100%; max-width: 100%; min-width: 0; height: auto; margin: .2rem 0; }
+.df text { text-anchor: middle; fill: var(--text); font-family: inherit; }
+.df .t { font-size: 13px; font-weight: 600; }
+.df .s { font-size: 10.5px; fill: var(--dim); }
+.df-card rect, rect.card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+.df-card rect.main { stroke: var(--accent); stroke-width: 2; }
+.df-icon { fill: none; stroke: var(--dim); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.df-icon .acc { stroke: var(--accent); }
+.df-line { stroke: var(--dim); stroke-width: 1.6; fill: none; }
+.df-pill rect { fill: var(--surface2, var(--bg)); } .df-pill text { font-size: 10px; fill: var(--dim); }
+.df-badge circle { fill: var(--accent); } .df-badge text { fill: #fff; font-size: 11px; font-weight: 700; }
+.df-mock path.mock { stroke: #c77d0a; stroke-dasharray: 5 4; }
+.df-mock rect.card { fill: rgba(199, 125, 10, .1); stroke: #c77d0a; stroke-dasharray: 5 4; }
+.df-mock .mockpill rect { fill: rgba(199, 125, 10, .15); } .df-mock .mockpill text { fill: #c77d0a; }
+.df-real, .df-mock { transition: opacity .2s; }
+.df.is-mock .df-real, .df.is-forward .df-mock { opacity: .3; }
+.df.is-forward .df-real.df-card rect, .df.is-forward .df-line.real { stroke: var(--accent); }
+.df.is-mock .df-mock rect.card { stroke-width: 2; }
+.df.is-forward .df-line.real path { marker-end: url(#df-arrow-on); }
+.df-mock path.mock { marker-end: url(#df-arrow-mock); }
+
+/* Lanes behind the stations, like swim lanes */
+.df-lane rect { fill: var(--surface2, var(--bg)); stroke: var(--border); stroke-width: 1; }
+.df-lane text { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; fill: var(--dim); }
+.df-lane.win rect { fill: rgba(27, 102, 209, .05); stroke: rgba(27, 102, 209, .2); }
+.df-lane.srv rect { fill: rgba(27, 102, 209, .13); stroke: rgba(27, 102, 209, .35); }
+.df-lane.srv text { fill: var(--accent); }
+
+/* The step numbers look the same in the diagram and in the headings below it */
+.tp-step h3 { display: flex; align-items: center; gap: .55rem; }
+.step-no { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; }
+.df-badge g { cursor: pointer; }
+.df-badge g:hover circle { filter: brightness(1.15); }
+.tp-step.flash { animation: tp-flash 1.2s ease-out; }
+@keyframes tp-flash { 0% { background: var(--accent-bg); } 100% { background: transparent; } }
+
+/* narrow screens: shorter tab texts, then icons only (the active tab keeps its text); wide tables scroll sideways */
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.lbl-s { display: none; }
+@media (max-width: 960px) {
+  .lbl-l { display: none; }
+  .lbl-s { display: inline; }
+  .tab { padding: .55rem .55rem; }
+}
+@media (max-width: 640px) {
+  .tab:not(.active) .lbl { display: none; }
+  .tab-sep { margin: 0 .35rem; }
+}
+
+/* narrow: one column: Windows machine, PlcDock, field */
+.df .only-c { display: none; }
+.df.is-column .only-w { display: none; }
+.df.is-column .only-c { display: inline; }
+.df.is-column .srv-g { transform: translate(-160px, 172px); }
+.df.is-column .fld-g { transform: translate(-482px, 344px); }
+.df.is-column .badge-srv { transform: translate(-160px, 172px); }
+.df.is-column .df-lane.win rect, .df.is-column .df-lane.srv rect { height: 156px; }
+
+/* long paths and file names break instead of widening the page */
+.tp-step > * { min-width: 0; overflow-wrap: anywhere; }
+.log-list a, .note { overflow-wrap: anywhere; }
+
+/* Influx element rules */
+.rules-table { width: 100%; border-collapse: collapse; margin: .4rem 0; }
+.rules-table th { text-align: left; color: var(--dim); font-size: .75rem; font-weight: 600; padding: .2rem .4rem; white-space: nowrap; }
+.rules-table td { padding: .2rem .4rem; vertical-align: middle; }
+.rules-table input[type=text], .rules-table select { width: 100%; min-width: 9rem; }
+.rules-table .rule-net { width: 5rem; }
+
+/* The list of a searchable field is cut off by the scroll box of the table: leave room for it below the last row */
+.table-scroll:has(.d-table) { padding-bottom: 14rem; margin-bottom: -14rem; }

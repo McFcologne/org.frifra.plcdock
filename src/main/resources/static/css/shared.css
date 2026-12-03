@@ -1,0 +1,284 @@
+/* Shared shell, same measures and the same design language as VibeDock: light by default, dark via [data-theme=dark].
+   The accent is the blue of the pulse in the PlcDock icon (#1b66d1); the second colour is the amber of an indicator lamp.
+   Fonts: Space Grotesk (headings), Inter (text), JetBrains Mono (values), SIL OFL, see fonts/. */
+@font-face { font-family: "Space Grotesk"; src: url("../fonts/SpaceGrotesk.woff2") format("woff2"); font-weight: 300 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("../fonts/Inter.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+:root {
+  /* The whole shell grows together on wide screens; header, page and footer share this value. */
+  --content-width: clamp(1040px, calc(100vw - clamp(48px, calc(48px + (100vw - 1280px) * .7), 400px)), 1700px);
+  --bg: #f2f5fa;
+  --bg-glow: radial-gradient(700px circle at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 70%), radial-gradient(1100px 460px at 88% -12%, #dbe8ff 0, transparent 60%), radial-gradient(800px 380px at -8% 0, #fff0d1 0, transparent 55%);
+  --hi: #ffb81c;
+  --accent-dark: #ffb81c; /* the accent on fixed-dark surfaces (header, console sidebar): the amber of the indicator lamp, same colour as --hi but its own variable so the two can diverge again later */
+  --band: #07111f;
+  --surface: #ffffff;
+  --surface2: #f8fafc;
+  --border: #dfe5ef;
+  --text: #16202f;
+  --dim: #627086;
+  --accent: #1b66d1;
+  --accent-bg: #e6effc;
+  --on-accent: #ffffff;
+  --ok: #0f7a4a;
+  --ok-soft: #e2f6ec;
+  --warn-soft: #fff2d9;
+  --err-soft: #fde7ea;
+  --err: #b42335;
+  --warn: #9a5b00;
+  --shadow: 0 1px 1px rgba(16, 24, 40, .04), 0 2px 6px rgba(16, 24, 40, .04), 0 14px 32px -8px rgba(16, 24, 40, .10);
+  --lift: 0 1px 1px rgba(16, 24, 40, .05), 0 6px 14px rgba(16, 24, 40, .08), 0 22px 40px -10px rgba(27, 102, 209, .22);
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --radius: 16px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #070d18;
+  --bg-glow: radial-gradient(700px circle at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 70%), radial-gradient(1100px 460px at 88% -12%, #12285a 0, transparent 60%), radial-gradient(800px 380px at -8% 0, #2c2108 0, transparent 55%);
+  --band: #050a14;
+  --surface: #0e1626;
+  --surface2: #141e33;
+  --border: #243049;
+  --text: #e8edf5;
+  --dim: #a2aec0;
+  --accent: #6ea8ff;
+  --accent-bg: #15294a;
+  --on-accent: #07101f;
+  --ok: #5fd49a;
+  --ok-soft: #10301f;
+  --warn-soft: #352812;
+  --err-soft: #3a1820;
+  --err: #ff8a9a;
+  --warn: #f2c26b;
+  --shadow: 0 1px 1px rgba(0, 0, 0, .5), 0 14px 32px -8px rgba(0, 0, 0, .55);
+  --lift: 0 1px 1px rgba(0, 0, 0, .5), 0 22px 40px -10px rgba(110, 168, 255, .28);
+  color-scheme: dark;
+}
+
+/* Full-width tools (the console) let header and footer span the window too */
+body.wide { --content-width: 100%; }
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { color-scheme: light; }
+/* The background sits on html: a body background would cover the dot raster behind the page (body::before, z-index -1) */
+html { background: var(--bg-glow), var(--bg); background-attachment: fixed; }
+html, body { color: var(--text); }
+body { font: 14px/1.5 var(--sans); min-height: 100vh; }
+/* The pulse lines of the cover in the lower left corner of the page, fading toward the right */
+body::after {
+  content: ""; position: fixed; left: 0; bottom: 56px; width: 60vw; height: 120px; z-index: -1; pointer-events: none; opacity: .8;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='168' height='120' viewBox='0 0 168 120' fill='none' stroke='%232f7bff' stroke-width='1.9'><path d='M0 78 H42 V50 H84 V78 H126 V50 H168' stroke-opacity='.8'/><path d='M0 100 H28 V84 H56 V100 H84 V84 H112 V100 H140 V84 H168' stroke-opacity='.5'/><path d='M0 36 H60 V14 H120 V36 H168' stroke-opacity='.38'/></svg>") left bottom / auto 100% repeat-x;
+  -webkit-mask-image: linear-gradient(90deg, #000, #000 15%, transparent 80%); mask-image: linear-gradient(90deg, #000, #000 15%, transparent 80%);
+}
+/* On the sign-in page the pulse lines run in from the left once, squeezed at first and stretching out, then stay */
+body:has(.auth)::after { transform-origin: left bottom; animation: pulse-in 2.6s cubic-bezier(.15,.6,.2,1) both; }
+@keyframes pulse-in { from { opacity: 0; transform: scaleX(.25); background-position: -504px bottom; } 25% { opacity: 1; } to { opacity: 1; transform: scaleX(1); background-position: 0 bottom; } }
+@media (prefers-reduced-motion: reduce) { body:has(.auth)::after { animation: none; } }
+/* The dot raster of the manual's cover behind the page: strongest at the left, gone toward the right */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 34%, transparent) 1.1px, transparent 1.6px); background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(90deg, #000, transparent 70%); mask-image: linear-gradient(90deg, #000, transparent 70%);
+}
+[hidden] { display: none !important; }
+
+button, input, select { font: inherit; color: inherit; }
+
+/* Top bar: brand row above a tab bar */
+.appbar {
+  position: sticky; top: 0; z-index: 100; background: radial-gradient(320px circle at -60px -60px, color-mix(in srgb, var(--accent-dark) 20%, transparent) 0%, transparent 70%), linear-gradient(180deg, var(--band), color-mix(in srgb, var(--band) 86%, #2f7bff));
+  /* the parts inside use the variables of a dark surface; accent becomes the amber of the indicator lamp here, like VibeDock's lime shift */
+  --text: #e6ecfa; --dim: #9fb2d3; --border: rgba(255, 255, 255, .14); --surface: rgba(255, 255, 255, .06); --surface2: rgba(255, 255, 255, .13);
+  --accent: var(--accent-dark); --on-accent: #1a1203; color: var(--text); box-shadow: 0 12px 30px -14px rgba(7, 17, 31, .55);
+}
+/* The cover motif of the manual in the header: pulse lines, fading toward the left */
+.appbar::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='168' height='120' viewBox='0 0 168 120' fill='none' stroke='%232f7bff' stroke-width='1.6'><path d='M0 78 H42 V50 H84 V78 H126 V50 H168' stroke-opacity='.7'/><path d='M0 100 H28 V84 H56 V100 H84 V84 H112 V100 H140 V84 H168' stroke-opacity='.4'/><path d='M0 36 H60 V14 H120 V36 H168' stroke-opacity='.3'/></svg>") right center / auto 100% repeat-x, radial-gradient(rgba(125,180,255,.8) 1.1px, transparent 1.6px) 0 0 / 24px 24px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 15%, #000 85%); mask-image: linear-gradient(90deg, transparent 15%, #000 85%); }
+.appbar > * { position: relative; }
+/* the line of the manual: blue to the dark-surface accent */
+.appbar::after { content: ""; display: block; height: 2px; background: linear-gradient(90deg, transparent, #2f7bff 25%, var(--accent-dark) 75%, transparent); opacity: .85; }
+.appbar-inner {
+  max-width: var(--content-width); margin: 0 auto; padding: 16px 26px; display: flex; align-items: center; gap: 12px;
+  --edge: 26px;
+  background: linear-gradient(var(--border), var(--border)) center bottom / calc(100% - 2 * var(--edge)) 1px no-repeat;
+}
+.brand { display: flex; align-items: center; gap: 13px; text-decoration: none; color: var(--text); }
+.brand > span { display: flex; align-items: center; gap: 12px; }
+.brand h1 { font: 700 27px/1.25 var(--display); letter-spacing: -.8px; }
+.brand-accent { color: var(--accent); }
+.brand small {
+  border-left: 1px solid var(--border); padding-left: 12px; text-transform: uppercase; font-size: 12px;
+  letter-spacing: .07em; color: var(--dim);
+}
+.logo { width: 38px; height: 38px; flex: none; }
+.spacer { flex: 1; }
+.admin-nav { max-width: var(--content-width); margin: 0 auto; padding: 0 26px; display: flex; gap: 28px; flex-wrap: wrap; }
+/* Small icon in front of tabs */
+.admin-nav a, .tab { display: inline-flex; align-items: center; gap: 7px; }
+.admin-nav svg, .tab svg { flex: none; }
+.admin-nav a {
+  padding: 13px 2px; border-bottom: 3px solid transparent; color: var(--dim); text-decoration: none;
+  font-size: 15px; font-weight: 500; white-space: nowrap; transition: color .15s, border-color .15s;
+}
+.admin-nav a:hover { color: var(--text); }
+.admin-nav a.active { color: var(--accent); border-bottom-color: var(--accent-dark); text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent); }
+#session-box { display: flex; gap: .6rem; align-items: center; }
+
+/* Buttons */
+button { cursor: pointer; }
+.appbar button, .auth-card button, .card-head button {
+  padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; transition: background .15s, border-color .15s, transform .05s; background: var(--surface);
+  color: var(--text); font-size: 13px; font-weight: 500;
+}
+.appbar button:hover, .auth-card button:hover { background: var(--surface2); }
+.appbar button.ghost { border-color: transparent; background: transparent; color: var(--dim); }
+.appbar button.ghost:hover { color: var(--text); background: var(--surface2); }
+
+/* Footer: version left, documents right; stays at the bottom of short pages */
+body { display: flex; flex-direction: column; }
+.app-footer { flex: none; margin-top: auto; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--dim); font-size: 12px; }
+.app-footer-inner {
+  max-width: var(--content-width); margin: auto; padding: 16px 26px; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.app-footer nav { display: flex; gap: 20px; flex-wrap: wrap; }
+.app-footer a { color: var(--dim); text-decoration: none; }
+.app-footer a:hover { text-decoration: underline; color: var(--accent); }
+
+/* Sign-in card */
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth-card {
+  width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+  box-shadow: var(--lift); padding: 30px 28px; position: relative; overflow: hidden;
+}
+.auth-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, #2f7bff, var(--hi)); }
+.auth-card .brand { flex-direction: column; text-align: center; gap: 8px; margin-bottom: 18px; }
+.auth-card .brand > span { flex-direction: column; gap: 4px; }
+.auth-card .brand h1 { font-size: 20px; letter-spacing: 0; }
+.auth-card .brand small { border-left: 0; padding-left: 0; }
+.auth-card .logo { width: 52px; height: 52px; }
+.auth-card label { display: block; margin: 14px 0 6px; font-size: 12px; font-weight: 500; color: var(--dim); }
+.auth-card input { width: 100%; padding: 9px 10px; border-radius: 8px; }
+.auth-card button[type=submit] {
+  width: 100%; justify-content: center; margin: 20px 0 0; padding: 11px; background: var(--accent);
+  border-color: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 14px;
+}
+.auth-card button[type=submit]:hover { background: var(--accent); filter: brightness(1.07); }
+.auth-card .notice { margin: 0 0 16px; font-size: 13px; }
+.auth-foot { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+.auth-foot button.ghost { border-color: var(--border); background: transparent; color: var(--dim); }
+
+select, textarea, input[type=text], input[type=number], input[type=password] {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: .5rem .7rem; outline: none; width: 100%; transition: border-color .15s, box-shadow .15s;
+}
+select:focus, input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+
+.btn {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 12px; cursor: pointer; transition: border-color .15s, transform .05s, box-shadow .15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600;
+}
+.btn.danger { color: var(--err); }
+.btn.danger:hover:not(:disabled) { border-color: var(--err); }
+
+/* Status lamps: a small LED with a glow; the running ones breathe slowly */
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+.dot.ok, .dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent), 0 0 10px var(--ok); animation: lamp 2.6s ease-in-out infinite; }
+.dot.err { background: var(--err); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 20%, transparent), 0 0 10px var(--err); }
+.dot.busy { background: var(--hi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hi) 24%, transparent), 0 0 10px var(--hi); animation: lamp 1.2s ease-in-out infinite; }
+@keyframes lamp { 50% { box-shadow: 0 0 0 5px transparent, 0 0 4px currentColor; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+
+/* Header parts used by the README and API pages */
+#server-url-display { flex: 1; color: var(--dim); font-family: var(--mono); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dot-label { color: var(--dim); }
+.yaml-link { color: var(--accent); font-size: .8rem; text-decoration: none; }
+
+.btn.icon { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .55rem; font-size: .8rem; }
+.btn.icon svg { flex: none; }
+textarea { font-family: var(--mono, monospace); resize: vertical; width: 100%; }
+
+
+/* Checkboxes are drawn as toggle switches (as in VibeDock) */
+input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; position: relative; flex-shrink: 0; width: 30px; height: 18px; padding: 0; margin: 0;
+  border: 1px solid var(--border); border-radius: 20px; background: var(--dim); cursor: pointer; transition: background .15s;
+}
+input[type=checkbox]::before {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px #0003; transition: transform .15s;
+}
+input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::before { transform: translateX(12px); }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input[type=checkbox]:disabled { opacity: .5; cursor: not-allowed; }
+/* wins over page rules such as ".check input { width: auto }" */
+.check input[type=checkbox], label input[type=checkbox] { width: 30px; height: 18px; padding: 0; }
+.auth-card .stay-signed-in { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: 14px; color: var(--text); font-weight: 400; }
+.auth-card .stay-signed-in input { width: 30px; padding: 0; }
+.auth-card small { display: block; margin-top: 6px; color: var(--dim); font-size: 12px; line-height: 1.5; }
+
+/* Page heading (title and one line) above the content, as in VibeDock */
+.page-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
+.page-heading h2 { font: 700 28px/1.2 var(--display); letter-spacing: -.8px; }
+.page-heading p { font-size: 13.5px; margin: 6px 0 0; color: var(--dim); }
+.page-heading p::before { content: ""; display: inline-block; vertical-align: middle; width: 22px; height: 3px; margin-right: 10px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--hi)); }
+
+/* Notices: same box as VibeDock. Empty ones stay invisible. */
+.notice, .note.err, .note.ok, .toast.err, .toast.ok { padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); line-height: 1.45; }
+.notice { background: var(--ok-soft); color: var(--ok); }
+.notice.error, .note.err, .toast.err { background: var(--err-soft); color: var(--err); }
+.note.ok, .toast.ok { background: var(--ok-soft); color: var(--ok); }
+.notice.warn { background: var(--warn-soft); color: var(--warn); }
+.notice:empty, .toast:empty { display: none; }
+
+/* Dialogs on the page (common.js: appDialog, confirmDialog, promptDialog) */
+.app-dialog { margin: auto; inset: 0; overflow: visible; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--lift); background: var(--surface); color: var(--text); min-width: 18rem; max-width: min(34rem, 92vw); padding: 1rem; }
+.app-dialog::backdrop { background: rgba(10, 14, 22, .45); backdrop-filter: blur(3px); }
+.app-dialog h3 { margin: 0 0 .6rem; font: 650 1.05rem var(--display); }
+.app-dialog p { margin: 0 0 .6rem; font-size: .85rem; line-height: 1.4; }
+.app-code { margin: 0 0 .6rem; padding: .4rem .5rem; background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono); font-size: .78rem; white-space: pre-wrap; word-break: break-all; }
+.app-field, .cmd-field { display: block; margin-bottom: .5rem; font-size: .8rem; color: var(--dim); }
+.app-field input, .app-field select, .cmd-field select { display: block; width: 100%; margin-top: .15rem; box-sizing: border-box; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: .3rem .45rem; font-family: var(--mono); font-size: .8rem; }
+.app-field input[hidden] { display: none; }
+.app-dialog .dlg-actions, .dlg-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .6rem; }
+
+.app-combo { position: relative; }
+.app-combo-list { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 13rem; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); font-family: var(--mono); font-size: .8rem; color: var(--text); }
+.app-combo-list[hidden] { display: none; }
+.app-combo-list div { padding: .25rem .45rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-combo-list div.active { background: var(--accent, #2563eb); color: #fff; }
+.app-combo-list div.empty { color: var(--dim); cursor: default; }
+.app-combo input { padding-right: 1.6rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a94a3' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .5rem center; }
+
+/* A select replaced by the searchable field: it sits inline, the field takes the place of the select */
+.app-combo.enhanced { display: inline-block; vertical-align: middle; max-width: 100%; }
+.app-combo.enhanced input { width: auto; max-width: 100%; box-sizing: border-box; }
+.field .app-combo.enhanced, .field .app-combo.enhanced input { display: block; width: 100%; }
+.app-combo input:not([type=checkbox]):not(#x) { padding-right: 1.6rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a94a3' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .5rem center;  }
+.app-combo.plain input { cursor: pointer; caret-color: transparent; }
+.app-combo.plain input::selection { background: transparent; }
+
+/* narrow screens: the header wraps instead of widening the page */
+@media (max-width: 640px) {
+  .appbar-inner { flex-wrap: wrap; padding: 12px 16px; gap: 8px; --edge: 16px; }
+  .brand small { display: none; }
+  .brand h1 { font-size: 22px; }
+  .admin-nav { padding: 0 16px; gap: 18px; }
+  #session-box { flex-wrap: wrap; }
+}
+
+/* Card titles as in VibeDock: normal heading with an icon tile in front */
+.card > h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font: 600 15px/1.25 var(--display); letter-spacing: -.2px; color: var(--text); }
+.card h3 { font: 600 15px/1.25 var(--display); letter-spacing: -.2px; color: var(--text); margin: 0; }
+.card > h2 > svg:first-child { box-sizing: border-box; flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 10px; color: var(--accent); background: var(--accent-bg); }

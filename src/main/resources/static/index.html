@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview · PlcDock</title>
+  <link rel="icon" type="image/svg+xml" href="img/plcdock-icon.svg">
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="css/console.css">
+</head>
+<body>
+  <div id="app">
+    <header id="header" class="appbar" data-page="console"></header>
+  <script>initHeader();</script>
+
+    <nav id="mode-tabs" class="mode-tabs" role="group" aria-label="View">
+      <button type="button" class="tab active" id="mode-console" data-icon="terminal" aria-pressed="true" onclick="setMode('console')">Console</button>
+      <button type="button" class="tab" id="mode-explorer" data-icon="grid" data-plc-types="easy-serial" aria-pressed="false" onclick="setMode('explorer')">PLC Explorer</button>
+      <button type="button" class="tab" id="mode-editor" data-icon="edit" data-plc-types="easy-serial" aria-pressed="false" onclick="setMode('editor')">E60 Editor</button>
+    </nav>
+
+    <div id="workspace">
+      <div id="sidebar">
+        <div class="group-label">Server</div>
+        <button class="cmd-btn" onclick="runCmd('show server', true, true)">show server</button>
+        <button class="cmd-btn" onclick="runCmd('show connections', true, true)">show connections</button>
+        <button class="cmd-btn" onclick="runCmd('getlastsystemerror', true, true)">getlastsystemerror</button>
+        <button class="cmd-btn" onclick="runCmd('help', true, true)">help</button>
+
+        <div class="cmd-group" data-plc-types="easy-serial">
+          <div class="group-label">Connection</div>
+          <button class="cmd-btn" onclick="promptAndRun('open_comport',['COM port (1,2...)','Baud rate'])">open_comport …</button>
+          <button class="cmd-btn" onclick="runCmd('close_comport', true, true)">close_comport</button>
+          <button class="cmd-btn" onclick="runCmd('getcurrent_baudrate', true, true)">getcurrent_baudrate</button>
+          <button class="cmd-btn" onclick="runCmd('mc_closeall', true, true)">mc_closeall</button>
+        </div>
+        <div class="cmd-group" data-plc-types="easy-serial">
+          <div class="group-label">Device</div>
+          <button class="cmd-btn" onclick="promptAndRun('start_program',['NET_ID'])">start_program …</button>
+          <button class="cmd-btn" onclick="promptAndRun('stop_program',['NET_ID'])">stop_program …</button>
+          <button class="cmd-btn" onclick="promptAndRun('read_clock',['NET_ID'])">read_clock …</button>
+          <button class="cmd-btn" onclick="promptAndRun('write_clock',['NET_ID','Year','Month','Day','Hour','Minute'])">write_clock …</button>
+        </div>
+        <div class="cmd-group" data-plc-types="easy-serial">
+          <div class="group-label">Process image</div>
+          <button class="cmd-btn" onclick="promptAndRun('read_object_value',['NET_ID','OBJ','INDEX'])">read_object_value …</button>
+          <button class="cmd-btn" onclick="promptAndRun('write_object_value',['NET_ID','OBJ','INDEX','LENGTH','DATA'])">write_object_value …</button>
+          <button class="cmd-btn" onclick="promptAndRun('write_object_value',['NET_ID','OBJ','INDEX','LENGTH','D1|D2|MS'])">Write pulse …</button>
+        </div>
+        <div class="cmd-group" data-plc-types="easy-serial">
+          <div class="group-label">Time switches</div>
+          <button class="cmd-btn" onclick="promptAndRun('read_channel_7daytimeswitch',['NET_ID','INDEX','CHANNEL'])">read 7day …</button>
+          <button class="cmd-btn" onclick="promptAndRun('read_channel_yeartimeswitch',['NET_ID','INDEX','CHANNEL'])">read year …</button>
+        </div>
+        <div class="cmd-group" data-plc-types="easy-serial">
+          <div class="group-label">Security</div>
+          <button class="cmd-btn" onclick="promptAndRun('unlock_device',['NET_ID','PASSWORD'])">unlock_device …</button>
+          <button class="cmd-btn" onclick="promptAndRun('lock_device',['NET_ID'])">lock_device …</button>
+        </div>
+        <div class="cmd-group" data-plc-types="easy-serial">
+          <div class="group-label">Configuration</div>
+          <button class="cmd-btn" onclick="runCmd('show configuration com_idle_timeout', true, true)">show idle timeout</button>
+          <button class="cmd-btn" onclick="promptAndRun('set configuration',['com_idle_timeout='])">set idle timeout</button>
+        </div>
+      </div>
+
+      <div id="console-panel">
+        <div id="target-bar"><span class="dot" id="status-dot"></span><span id="dot-label">ready</span><span>&middot;</span>Target <b id="sb-url">—</b><span class="spacer"></span><select id="instance-select" title="PLC of the console"></select></div>
+        <div id="output"></div>
+        <section id="editor-panel" hidden aria-label="E60 editor">
+          <div class="ed-experimental" role="note"><b>Experimental</b><span>The E60 editor writes only a new copy and has not been verified in easySoft yet. Open the copy in easySoft and check it before it goes anywhere near a PLC.</span></div>
+          <div class="ed-toolbar">
+            <button class="btn" type="button" onclick="document.getElementById('ed-file').click()">Open E60…</button>
+            <input id="ed-file" type="file" accept=".e60" hidden onchange="editorOpenFile(this.files[0])">
+            <button class="btn" type="button" onclick="editorLoadImportedProject()">Use imported project</button>
+            <span class="ed-sep"></span>
+            <span class="ed-tools" role="group" aria-label="Tools">
+              <button class="ed-tool active" type="button" id="ed-tool-select" data-tool="select" aria-pressed="true" onclick="editorSetTool('select')" title="Select and edit an element"><span aria-hidden="true">⌖</span><b>Select</b></button>
+              <button class="ed-tool" type="button" id="ed-tool-wire" data-tool="wire" disabled title="Drawing wires is not supported by the writer yet"><span aria-hidden="true">✎</span><b>Wire</b></button>
+              <button class="ed-tool" type="button" id="ed-tool-erase" data-tool="erase" disabled title="Removing elements is not supported by the writer yet"><span aria-hidden="true">⌫</span><b>Erase</b></button>
+              <button class="ed-tool" type="button" id="ed-tool-comment" data-tool="comment" aria-pressed="false" onclick="editorSetTool('comment')" title="Click a row to write or change its comment"><span aria-hidden="true">▤</span><b>Label</b></button>
+            </span>
+            <span class="ed-sep"></span>
+            <label class="ed-net">NET-ID <select id="ed-net" onchange="editorRender()"></select></label>
+            <span id="ed-device"></span>
+            <span class="spacer"></span>
+            <button class="btn" type="button" id="ed-add-station" onclick="editorAddStation()" disabled>+ Station</button>
+            <button class="btn primary" type="button" id="ed-download" onclick="editorDownload()" disabled>Download copy</button>
+          </div>
+          <div class="ed-workspace">
+            <aside class="ed-palette" aria-label="Elements">
+              <div class="ed-pane-title">Circuit elements</div>
+              <div class="ed-list" role="listbox" aria-label="Circuit elements">
+                <button class="ed-el" type="button" draggable="true" data-type="1" data-roles="contact" title="Input contact"><i class="ed-sym">⊣</i><b>I</b><span>Input, base unit</span></button>
+                <button class="ed-el" type="button" disabled title="Not supported by the writer yet"><i class="ed-sym">⊣</i><b>R</b><span>Input, expansion unit</span></button>
+                <button class="ed-el" type="button" draggable="true" data-type="3" data-roles="contact,coil" title="Output contact or coil"><i class="ed-sym">⊣</i><b>Q</b><span>Output, base unit</span></button>
+                <button class="ed-el" type="button" disabled title="Not supported by the writer yet"><i class="ed-sym">⊣</i><b>S</b><span>Output, expansion unit</span></button>
+                <button class="ed-el" type="button" disabled title="Not supported by the writer yet"><i class="ed-sym">⊣</i><b>ID</b><span>Diagnostic message</span></button>
+                <button class="ed-el" type="button" disabled title="Not supported by the writer yet"><i class="ed-sym">⊣</i><b>LE</b><span>Programmable LED</span></button>
+                <button class="ed-el" type="button" draggable="true" data-type="6" data-roles="contact,coil" title="Marker contact or coil"><i class="ed-sym">⊣</i><b>M</b><span>Marker</span></button>
+                <button class="ed-el" type="button" disabled title="Not supported by the writer yet"><i class="ed-sym">⊣</i><b>P</b><span>P button</span></button>
+                <button class="ed-el" type="button" disabled title="Not supported by the writer yet"><i class="ed-sym">↪</i><b>:</b><span>Jump</span></button>
+              </div>
+              <p class="ed-note">Drag an element onto a matching position. I starts a rung with an input contact; Q starts one with an output coil.</p>
+            </aside>
+            <main class="ed-canvas-wrap">
+              <div id="ed-canvas" class="ed-canvas"><div class="ed-empty">Open an E60 file or use the imported project.</div></div>
+            </main>
+          </div>
+          <div class="ed-bottom"><span id="ed-file-name">No project loaded</span><span class="spacer"></span><span id="ed-status">Open a project to start</span></div>
+        </section>
+        <div id="explorer-panel" hidden>
+          <div class="plan-bar">
+            <span class="mode-switch" role="group" aria-label="Explorer view">
+              <button type="button" class="btn" id="view-display" aria-pressed="false" onclick="setExplorerView('display')" title="The display of the PLC with inputs, outputs, clock and RUN state">Display</button>
+              <button type="button" class="btn active" id="view-markers" aria-pressed="true" onclick="setExplorerView('markers')" title="Markers, inputs, outputs, analog values and the other PLC objects">Objects</button>
+              <button type="button" class="btn" id="view-plan" aria-pressed="false" onclick="setExplorerView('plan')">Circuit diagram</button>
+            </span>
+            <button type="button" class="btn live-toggle" id="plan-live" aria-pressed="false" onclick="togglePlanLive()" title="Keep reading the PLC: values of the chosen object, states of contacts and coils"><span class="live-track" aria-hidden="true"></span>Live</button>
+            <span id="plan-live-status" class="plan-live-status"></span>
+            <span id="dsp-status" class="mk-hint"></span>
+          </div>
+          <div id="mk-devices" class="mk-devices" hidden>
+            <table aria-labelledby="mk-devices-caption">
+              <caption id="mk-devices-caption">Project devices</caption>
+              <thead>
+                <tr><th scope="col">NET-ID</th><th scope="col">Device</th><th scope="col">Model</th><th scope="col">Labels</th><td></td></tr>
+              </thead>
+              <tbody id="mk-device-rows"></tbody>
+            </table>
+          </div>
+          <div id="display-view" hidden>
+            <div class="dsp-layout">
+              <nav id="dsp-nav" class="dsp-nav" aria-label="View">
+                <button type="button" data-page="display" class="active">Display &amp; keys</button>
+                <button type="button" data-page="info">Device information</button>
+                <button type="button" data-page="i">Inputs I</button>
+                <button type="button" data-page="r">Inputs R</button>
+                <button type="button" data-page="q">Outputs Q</button>
+                <button type="button" data-page="s">Outputs S</button>
+                <button type="button" data-page="m">Markers M</button>
+                <button type="button" data-page="mb">Marker bytes MB</button>
+                <button type="button" data-page="mw">Marker words MW</button>
+                <button type="button" data-page="md">Marker double words MD</button>
+                <button type="button" data-page="p">P buttons</button>
+                <button type="button" data-page="rn">Receive bits RN</button>
+                <button type="button" data-page="sn">Send bits SN</button>
+                <button type="button" data-page="id">Diagnostic bits ID</button>
+                <button type="button" data-page="ia">Analog inputs IA</button>
+                <button type="button" data-page="qa">Analog outputs QA</button>
+              </nav>
+              <div class="dsp-main">
+                <div id="dsp-net-tabs" class="dsp-bit-tabs dsp-net-tabs" role="tablist"></div>
+                <div class="dsp-sheet">
+                <div id="dsp-keys" class="dsp-keys">
+                  <div class="dsp-device-left">
+                    <div id="dsp-screens" class="dsp-screens"></div>
+                    <div id="dsp-p" class="dsp-p"></div>
+                  </div>
+                  <div class="dsp-keypad" id="dsp-keypad"></div>
+                  <span id="dsp-keys-hint" class="mk-hint"></span>
+                </div>
+                <div id="dsp-info" class="dsp-info" hidden></div>
+                <div id="dsp-bits" hidden>
+                  <div id="dsp-group-tabs" class="dsp-bit-tabs" role="tablist" hidden></div>
+                  <div id="dsp-peer-tabs" class="dsp-bit-tabs dsp-peer-tabs" role="tablist" hidden></div>
+                  <div id="dsp-bit-leds" class="dsp-bit-leds"></div>
+                  <div id="dsp-bit-values" class="dsp-info" hidden></div>
+                  <p id="dsp-bit-hint" class="mk-hint dsp-note" hidden></p>
+                </div>
+                <p id="dsp-note" class="mk-hint dsp-note">Experimental: the display is read the way the vendor software does it (seen on one device). Size and blinking colon are readings of the data; other devices may show a wrong layout.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="plan-view" hidden>
+            <div class="rp-tools"><span id="plan-hint" class="mk-hint"></span></div>
+            <div id="plan-rungs"></div>
+            <div id="plan-params"></div>
+          </div>
+          <div class="rp-tools mk-tools">
+            <label>Object <select id="mk-obj" onchange="clearObjectScan()">
+              <option value="4" selected>Markers (4)</option>
+              <option value="0">Digital inputs (0)</option>
+              <option value="1">Digital outputs (1)</option>
+              <option value="2">Expansion inputs (2)</option>
+              <option value="3">Expansion outputs (3)</option>
+              <option value="5">Cursor buttons (5)</option>
+              <option value="6">Network input image (6)</option>
+              <option value="7">Network output image (7)</option>
+              <option value="8">Analog inputs (8)</option>
+              <option value="9">Analog output (9)</option>
+              <option value="10">Marker double words (10)</option>
+              <option value="11">Network receive bits (11)</option>
+              <option value="12">Network send bits (12)</option>
+              <option value="13">Diagnostic bits (13)</option>
+              <option value="14">Extended diagnostic bits (14)</option>
+              <option value="15">Programmable LEDs (15)</option>
+              <option value="16">Additional markers (16)</option>
+              <option value="17">Marker bytes (17)</option>
+              <option value="18">SWD inputs (18)</option>
+              <option value="19">SWD outputs (19)</option>
+            </select></label>
+            <div class="mk-scan-actions">
+              <button type="button" class="btn" id="mk-scan" onclick="scanMarkers()">Scan</button>
+              <button type="button" class="btn" id="mk-discover" onclick="scanMarkers(true)">Rediscover stations</button>
+              <button type="button" class="btn" onclick="document.getElementById('mk-file').click()">Import E60</button>
+              <input type="file" id="mk-file" accept=".e60" hidden onchange="loadProject(this.files[0])">
+              <button type="button" class="btn" id="mk-reprocess" hidden onclick="reprocessProject()" title="Evaluate the stored project file again with the current version">Reprocess project</button>
+              <button type="button" class="btn" id="mk-export" hidden onclick="exportProject()" title="Download the imported project file unchanged">Export E60</button>
+            </div>
+          </div>
+          <div class="rp-tools mk-tools">
+            <label>Pulse <input type="number" id="mk-ms" value="10" min="10" max="60000"> ms</label>
+            <label title="Hide operands without a name from the list"><input type="checkbox" id="mk-named" checked onchange="toggleNamedOnly()"> Named only</label>
+            <label title="Ask, then send the command instead of only putting it into the input line"><input type="checkbox" id="mk-send"> Send directly (with confirmation)</label>
+          </div>
+          <div id="mk-hint" class="mk-hint">Select a device to filter the values.</div>
+          <div id="mk-hidden" class="mk-hint"></div>
+          <ul id="marker-list"></ul>
+        </div>
+        <div id="input-bar">
+          <span id="prompt">&gt;</span>
+          <input id="cmd-input" type="text" placeholder="Enter command … (Tab = complete)"
+                 autocomplete="off" autocorrect="off" spellcheck="false">
+          <button class="btn primary" id="send-btn" onclick="sendCmd()">Send</button>
+          <button class="btn" onclick="clearOutput()">Clear</button>
+        </div>
+        <dialog id="cmd-dialog">
+          <form method="dialog" id="cmd-dialog-form">
+            <h3 id="cmd-dialog-title"></h3>
+            <div id="cmd-dialog-fields"></div>
+            <div class="dlg-actions">
+              <button class="btn" type="button" onclick="document.getElementById('cmd-dialog').close()" data-i18n>Cancel</button>
+              <button class="btn primary" type="submit" data-i18n>Run</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="result-dialog">
+          <h3 id="result-title"></h3>
+          <pre id="result-text"></pre>
+          <div class="dlg-actions">
+            <button class="btn" onclick="document.getElementById('result-dialog').close()" data-i18n>Close</button>
+          </div>
+        </dialog>
+        <dialog id="curl-dialog">
+          <h3 data-i18n>curl command (REST API v1)</h3>
+          <pre id="curl-text"></pre>
+          <p id="curl-note" class="mk-hint"></p>
+          <div class="dlg-actions">
+            <button class="btn" onclick="copyCurl()" data-i18n>Copy</button>
+            <button class="btn" onclick="document.getElementById('curl-dialog').close()" data-i18n>Close</button>
+          </div>
+        </dialog>
+        <dialog id="act-dialog">
+          <form method="dialog" id="act-dialog-form">
+            <h3 id="act-dialog-title"></h3>
+            <label class="cmd-field"><span data-i18n>Default action</span>
+              <select id="act-mode">
+                <option value="hold" data-i18n>Hold (on / off)</option>
+                <option value="pulse" data-i18n>Pulse</option>
+              </select></label>
+            <label class="cmd-field" id="act-ms-row"><span data-i18n>Pulse length (ms)</span>
+              <input type="number" id="act-ms" min="10" max="600000" value="1000"></label>
+            <div class="dlg-actions">
+              <button class="btn" type="button" id="act-reset" data-i18n>Reset</button>
+              <button class="btn" type="button" onclick="document.getElementById('act-dialog').close()" data-i18n>Cancel</button>
+              <button class="btn" type="submit" data-i18n>Save</button>
+            </div>
+          </form>
+        </dialog>
+        <div id="statusbar">
+          <span>Commands <b id="sb-count">0</b></span>
+          <span id="status-msg">ready</span>
+        </div>
+      </div>
+
+      <button type="button" class="side-handle" id="handle-left" onclick="toggleSide('left')"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 1.5L3 5l3.5 3.5"/></svg></button>
+      <button type="button" class="side-handle" id="handle-right" onclick="toggleSide('right')"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 1.5L3 5l3.5 3.5"/></svg></button>
+
+      <div id="right-panel">
+        <div class="rp-tabs">
+          <button class="rp-tab active" onclick="switchTab('log',this)">Live log</button>
+          <button class="rp-tab" onclick="switchTab('history',this)">History</button>
+        </div>
+        <div class="rp-section active" id="tab-log">
+          <div class="rp-tools">
+            <label><input type="checkbox" id="log-follow" checked> Follow</label>
+            <button class="btn" onclick="clearLog()">Clear</button>
+          </div>
+          <ul id="live-log"></ul>
+        </div>
+        <div class="rp-section" id="tab-history">
+          <div class="hist-bar"><button id="hist-clear" class="btn" onclick="clearHistory()">Clear history</button></div>
+          <ul id="history-list"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="js/lcdfont.js"></script>
+  <script src="js/console.js"></script>
+</body>
+</html>

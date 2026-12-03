@@ -1,0 +1,11 @@
+.page { max-width: var(--content-width); margin: 0 auto; padding: 27px 26px 40px; display: grid; gap: 1.25rem; width: 100%; }
+.page h1 { font-size: 1.25rem; font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.2rem 1.4rem; display: grid; gap: .7rem; }
+.card a, .page a { color: var(--accent); }
+.note { color: var(--dim); font-size: .85rem; line-height: 1.45; }
+.note.err { color: var(--err); }
+.license-report { max-height: 28rem; overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: .75rem 1rem; font-family: var(--mono); font-size: .78rem; line-height: 1.5; white-space: pre-wrap; }
+
+.license-components { list-style: none; display: grid; gap: .5rem; max-height: 28rem; overflow: auto; }
+.license-components li { display: flex; justify-content: space-between; gap: 1rem; align-items: start; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 6px; }
+.license-components p { margin: 0; }

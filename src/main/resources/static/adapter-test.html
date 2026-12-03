@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adapter test · PlcDock</title>
+  <link rel="icon" type="image/svg+xml" href="img/plcdock-icon.svg">
+<style>
+body { font: 1rem system-ui, sans-serif; max-width: 38rem; margin: 4rem auto; padding: 0 1rem; }
+label { display: block; margin: 1rem 0; }
+input, button { font: inherit; padding: .5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; background: #eee; }
+</style>
+</head>
+<body>
+<h1>PlcDock Adaptertest</h1>
+<p>Am EXSYS muss für Raw TCP der Modus TCP Server und für den CentosSEC-kompatiblen Transport der Modus COM Port eingestellt sein.</p>
+<form id="adapter">
+  <label>Adapter-IP <input name="host" placeholder="192.168.1.100" required></label>
+  <label>Socket-Port <input name="port" type="number" min="1" max="65535" value="100" required></label>
+  <label>Transport
+    <select name="mode">
+      <option value="raw">Raw TCP (TCP Server am EXSYS)</option>
+      <option value="rfc2217">Telnet / RFC 2217 (COM Port am EXSYS)</option>
+    </select>
+  </label>
+  <button>Übernehmen</button>
+</form>
+<div class="actions">
+  <button type="button" data-route="/api/v1/connection/tcp">TCP prüfen</button>
+  <button type="button" data-route="/api/v1/connection/identify">SPS erkennen</button>
+  <button type="button" data-route="/api/v1/device/0/clock">SPS-Uhr lesen</button>
+  <button type="button" data-route="/api/v1/connection/ethernet" data-method="DELETE">Verbindung schließen</button>
+  <button type="button" data-route="/internal/wire-log">Kommunikationslog</button>
+</div>
+<output id="result" aria-live="polite">Adapter-IP und Port eingeben.</output>
+<script>
+const form = document.querySelector('#adapter');
+const output = document.querySelector('#result');
+const buttons = [...document.querySelectorAll('button')];
+
+async function request(path, options) {
+  buttons.forEach(button => button.disabled = true);
+  output.textContent = 'Anfrage läuft …';
+  try {
+    const response = await fetch(path, options);
+    const data = await response.json();
+    output.textContent = data.result ?? data.error ?? ('HTTP ' + response.status);
+  } catch (failure) {
+    output.textContent = failure.message;
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const values = new FormData(form);
+  request('/internal/adapter', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({host: values.get('host'), port: Number(values.get('port')), mode: values.get('mode')})
+  });
+});
+for (const button of document.querySelectorAll('[data-route]')) {
+  button.addEventListener('click', () => request(button.dataset.route, {method: button.dataset.method ?? "GET"}));
+}
+</script>
+</body>
+</html>

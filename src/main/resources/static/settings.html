@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings · PlcDock</title>
+  <link rel="icon" type="image/svg+xml" href="img/plcdock-icon.svg">
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="css/setup.css">
+</head>
+<body>
+  <header id="header" class="appbar" data-page="settings"></header>
+  <script>initHeader();</script>
+
+  <div class="page">
+    <div class="page-heading"><div><h2>Settings</h2><p>PLCs, access, monitoring and developer tools of this PlcDock server.</p></div></div>
+    <div class="tabs" id="setup-tabs">
+      <button class="tab active" data-tab="plcs" data-icon="cpu" onclick="showTab('plcs')"><span class="lbl">PLCs</span></button>
+      <button class="tab" data-tab="access" data-icon="lock" onclick="showTab('access')"><span class="lbl">Access</span></button>
+      <button class="tab" data-tab="monitoring" data-icon="gauge" onclick="showTab('monitoring')"><span class="lbl">Monitoring</span></button>
+      <span class="tab-sep" aria-hidden="true"></span>
+      <button class="tab" data-tab="capture" data-icon="plug" onclick="showTab('capture')"><span class="lbl lbl-l">Capture endpoint</span><span class="lbl lbl-s">Capture</span></button>
+      <button class="tab" data-tab="live" data-icon="wave" onclick="showTab('live')"><span class="lbl">Live</span></button>
+      <button class="tab" data-tab="package" data-icon="box" onclick="showTab('package')"><span class="lbl lbl-l">Test package</span><span class="lbl lbl-s">Package</span></button>
+      <button class="tab" data-tab="recordings" data-icon="rec" onclick="showTab('recordings')"><span class="lbl">Recordings</span></button>
+      <span class="tab-sep" aria-hidden="true"></span>
+      <button class="tab" data-tab="settings" data-icon="filetext" onclick="showTab('settings')"><span class="lbl lbl-l">Settings file</span><span class="lbl lbl-s">File</span></button>
+    </div>
+
+    <!-- ── PLCs ─────────────────────────────────────────────────────────── -->
+    <div class="panel" id="tab-plcs">
+      <p class="note" data-i18n>Each entry is one Moeller/Eaton EASY PLC that is reached serially through an adapter (for example an EXSYS EX-6030 in COM port mode).
+        A PLC is addressed by its name in the URL, for example <code>/boiler/easy.cmd</code>. The first, default PLC also answers at the root <code>/</code>.
+        The number of PLCs is not limited.</p>
+
+      <div class="grid">
+        <section class="card">
+          <h2 data-icon="cpu">PLCs</h2>
+          <ul id="folders" class="folders"></ul>
+          <button class="btn" onclick="newFolder()">+ New PLC</button>
+        </section>
+
+        <section class="card">
+          <h2 data-icon="edit"><span id="form-title">PLC</span></h2>
+          <div class="form-grid">
+            <label class="field wide">
+              <span id="folder-label">Name (URL path)</span>
+              <input type="text" id="f-folder" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Name">
+              <small id="folder-hint">Lower-case letters, digits, - and _</small>
+            </label>
+
+            <label class="field wide">
+              <span>PLC type</span>
+              <select id="f-type"><option value="easy-serial">EASY serial (easy800, MFD-Titan)</option></select>
+            </label>
+
+            <div class="section-title">Serial adapter on the network</div>
+            <label class="field"><span>IP address</span><input type="text" id="f-host" autocomplete="off" spellcheck="false" placeholder="IPv4 address of the adapter"></label>
+            <label class="field"><span>TCP port</span><input type="number" id="f-port" min="1" max="65535" value="100"></label>
+
+            <div class="section-title">Serial line</div>
+            <label class="field"><span>COM number</span><input type="number" id="f-com" min="0" value="1"></label>
+            <label class="field"><span>Baud rate</span>
+              <select id="f-baud"><option>1200</option><option>2400</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select>
+            </label>
+
+            <div class="section-title">Timing</div>
+            <label class="field"><span>Idle timeout (s)</span><input type="number" id="f-idle" min="0" value="300"><small>0 = never close the connection</small></label>
+            <label class="field"><span>Waiting time (ms)</span><input type="number" id="f-wait" min="1" value="1500"></label>
+          </div>
+
+          <div class="url-preview" id="url-preview"></div>
+          <div class="actions">
+            <button class="btn primary" onclick="saveFolder()">Save</button>
+            <button class="btn" id="btn-test" onclick="testFolder()">Test connection</button>
+            <button class="btn danger" id="btn-delete" onclick="deleteFolder()">Delete PLC</button>
+            <span class="toast" id="toast"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ── Access ───────────────────────────────────────────────────────── -->
+    <div class="panel" id="tab-access" hidden>
+      <div class="two">
+        <section class="card">
+          <h2 data-icon="lock">Setup administrator</h2>
+          <p class="note" id="admin-note"></p>
+          <div class="form-grid">
+            <label class="field"><span>User name</span><input type="text" id="a-user" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span id="a-pass-label">Password</span><input type="password" id="a-pass" autocomplete="new-password"></label>
+            <p class="field-hint" data-i18n>Password: at least 8 characters</p>
+          </div>
+          <p class="note" data-i18n>With an administrator every page needs a sign-in (form, CSRF protected). Without one, the setup is only reachable on 127.0.0.1.</p>
+          <div class="actions">
+            <button class="btn primary" onclick="saveAdmin()">Save</button>
+            <button class="btn danger" id="a-remove" onclick="removeAdmin()">Remove administrator</button>
+            <span class="toast" id="a-toast"></span>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 data-icon="code">API access</h2>
+          <label class="check"><input type="checkbox" id="a-api"><span data-i18n>Require Basic Auth for the API (<code>easy.cmd</code> and <code>/api/v1</code>)</span></label>
+          <div class="form-grid">
+            <label class="field"><span>API user name (optional)</span><input type="text" id="a-api-user" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span id="a-api-pass-label">API password</span><input type="password" id="a-api-pass" autocomplete="new-password"></label>
+            <p class="field-hint" data-i18n>Empty API user name = the API uses the administrator's credentials</p>
+            <label class="field wide"><span>Allowed addresses (IP whitelist)</span><textarea id="n-allowed" rows="4" spellcheck="false" placeholder="192.168.1.0/24"></textarea></label>
+          </div>
+          <p class="note" data-i18n>Whitelist: one entry per line, a single address (<code>192.168.1.20</code>) or a range (<code>192.168.1.0/24</code> or <code>192.168.1.10-192.168.1.20</code>). Empty = every address.
+            The console of a signed-in administrator is not affected. An <code>X-Forwarded-For</code> header is checked too: behind a reverse proxy, add the proxy's address as well; every address in the header must be allowed.</p>
+          <div class="actions">
+            <button class="btn primary" onclick="saveApi()">Save</button>
+            <span class="toast" id="n-toast"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ── Monitoring ───────────────────────────────────────────────────── -->
+    <div class="panel" id="tab-monitoring" hidden>
+      <section class="card">
+        <h2 data-icon="activity">Health report to InfluxDB v2</h2>
+        <p class="note" data-i18n>At the set interval PlcDock connects to every PLC (adapter reachable, PLC answers its identification) and reports ok / not ok to InfluxDB. Nothing is switched. The last results are also available at <code>GET /api/v1/health</code>.</p>
+        <label class="check"><input type="checkbox" id="i-enabled"><span>Report to InfluxDB</span></label>
+        <div class="form-grid">
+          <label class="field"><span>InfluxDB URL</span><input type="text" id="i-url" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:8086"></label>
+          <label class="field"><span>Organization</span><input type="text" id="i-org" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Bucket</span><input type="text" id="i-bucket" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span id="i-token-label">API token</span><input type="password" id="i-token" autocomplete="new-password"></label>
+        </div>
+        <h3 data-i18n>Interval and heartbeat</h3>
+        <p class="note" data-i18n>How often every PLC is checked, and how often an unchanged element is reported again so a curve in Influx does not run dry.</p>
+        <div class="form-grid">
+          <label class="field"><span>Interval (minutes)</span><input type="number" id="i-interval" min="1" max="1440" value="60"></label>
+          <label class="field"><span>Heartbeat (minutes)</span><input type="number" id="i-heartbeat" min="1" max="1440" value="5"></label>
+        </div>
+        <h3 data-i18n>Element access</h3>
+        <p class="note" data-i18n>Choose which elements are reported, down to a single one. A write is reported every time. A read is reported when the value changed and, for an unchanged value, once per heartbeat. Reads only happen while something reads, for example the console. The most specific rule wins: element, then object type, then everything.</p>
+        <div class="table-scroll"><table class="rules-table">
+          <thead><tr><th>NET-ID</th><th>Object type</th><th>Elements</th><th>Read</th><th>Write</th><th></th></tr></thead>
+          <tbody id="i-rules"></tbody>
+        </table></div>
+        <div class="actions"><button class="btn" type="button" onclick="addInfluxRule()">Add rule</button></div>
+        <p class="note" data-i18n>The token is stored in the settings file as plain text. Health: measurement <code>plcdock_health</code>, tags <code>plc</code> and <code>type</code>, fields <code>ok</code>, <code>latency_ms</code>, <code>uptime_s</code> (seconds healthy without a failed check), <code>state</code> and <code>error</code>. Element accesses: measurement <code>plcdock_element</code>, tags <code>plc</code>, <code>net</code>, <code>object</code>, <code>index</code>, <code>op</code> (<code>read</code> or <code>write</code>) and <code>device</code>, fields <code>value</code>, <code>text</code> (saved name), <code>pulse_ms</code> (writes) and <code>changed</code> (reads: true for a new value, false for a heartbeat). Statistics such as switching cycles per day are made in Influx.</p>
+        <div class="actions">
+          <button class="btn primary" onclick="saveInflux()">Save</button>
+          <button class="btn" onclick="runInflux()">Check now</button>
+          <span class="toast" id="i-toast"></span>
+        </div>
+        <ul id="i-results" class="folders"></ul>
+        <div class="url-preview" id="i-delivery"></div>
+      </section>
+    </div>
+
+    <!-- ── Capture endpoint ─────────────────────────────────────────────── -->
+    <div class="panel" id="tab-capture" hidden>
+      <section class="card">
+        <h2 data-icon="plug">Capture endpoint</h2>
+        <p class="note" data-i18n>Developer mode makes PlcDock act like a serial-to-Ethernet adapter: a virtual COM port driver or another client connects to the port below. PlcDock keeps the connection to the adapter and relays the requests of the client one after another with its own, so the console, the explorer and the live view keep working meanwhile. Every request and answer is recorded.</p>
+        <label class="check"><input type="checkbox" id="d-enabled"><span>Capture endpoint on</span></label>
+        <label class="check"><input type="checkbox" id="d-network"><span>Allow other computers (otherwise this computer only)</span></label>
+        <label class="field wide"><span>Allowed addresses (IP whitelist)</span><textarea id="d-allowed" rows="3" spellcheck="false" placeholder="192.168.1.0/24"></textarea></label>
+        <p class="note" data-i18n>Whitelist of the capture ports: one entry per line, a single address, a range (<code>192.168.1.0/24</code> or <code>192.168.1.10-192.168.1.20</code>). Empty means every computer may connect when other computers are allowed. The whitelist of the Access tab is separate and only applies to the API.</p>
+        <div class="table-scroll"><table class="d-table">
+          <thead><tr><th>On</th><th>PLC or board</th><th>Port</th><th>Mode</th><th>Device</th><th>Status</th><th></th></tr></thead>
+          <tbody id="d-entries"></tbody>
+        </table></div>
+        <div class="actions"><button class="btn" onclick="addBoard()">Add virtual board</button></div>
+        <p class="note" data-i18n>Ports below 1024 need extra rights on Linux and macOS; the Docker files publish ports 100 to 109. A PLC without a row gets the next free port from 100.</p>
+        <p class="note" data-i18n>Forward: the client at the port talks to the PLC through its adapter. Mock: a simulated controller answers instead; its answers are not evidence of a real device. A virtual board is a simulated controller without a PLC behind it. The simulated types follow captures of real devices; which models belong to a type is an assumption.</p>
+        <p class="note" data-i18n>The recordings can contain passwords and project data; keep them private.</p>
+        <div class="actions">
+          <button class="btn primary" id="d-save" onclick="saveDeveloper()" disabled>Save</button>
+          <span class="toast" id="d-toast"></span>
+        </div>
+        <div class="url-preview" id="d-status"></div>
+      </section>
+    </div>
+
+    <div class="panel" id="tab-live" hidden>
+      <section class="card">
+        <h2 data-icon="wave">Live</h2>
+        <p class="note" data-i18n>Normal colour: the client at the capture port (vendor software). Blue: PlcDock's own commands to the adapter. Grey: notes and the meaning of a telegram.</p>
+        <div class="actions">
+          <button class="btn" id="d-pause" onclick="toggleLive()">Pause</button>
+          <button class="btn" onclick="clearLive()">Clear</button>
+          <label class="inline-filter"><span>Show</span><select id="d-live-filter"></select></label>
+        </div>
+        <pre id="d-live" class="live-log"></pre>
+      </section>
+    </div>
+
+    <div class="panel" id="tab-package" hidden>
+      <section class="card">
+        <h2 data-icon="box">Test package for a Windows machine</h2>
+        <p class="note" data-i18n>A ZIP with a PowerShell script that calls the functions of the vendor DLL (not included, see the readme in the ZIP) and a configuration prepared from this server: address, capture port and baud rate. Nothing has to be installed. Run it on a Windows machine in the network while the capture endpoint is on; the calls then show up in the live view above.</p>
+        <svg class="df is-forward" id="tp-flow" viewBox="-14 -2 784 236" role="img" aria-label="Test setup">
+          <defs>
+            <marker id="df-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a94a3"/></marker>
+            <marker id="df-arrow-on" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1b66d1"/></marker>
+            <marker id="df-arrow-mock" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#c77d0a"/></marker>
+          </defs>
+          <g class="df-lane win"><rect x="-10" y="0" width="310" height="232" rx="12"/><text x="145" y="26" data-i18n>Windows machine</text></g>
+          <g class="df-card"><rect x="1" y="46" width="132" height="92" rx="10"/><rect x="161" y="46" width="132" height="92" rx="10"/></g>
+          <g class="df-icon">
+            <rect x="50" y="58" width="34" height="22" rx="3"/><path d="M60 88h14M67 80v8"/>
+            <rect x="212" y="60" width="30" height="18" rx="3"/><path d="M219 78v6M227 78v6M235 78v6"/>
+          </g>
+          <g class="df-text">
+            <text class="t" x="67" y="108">easySoft</text><text class="s" x="67" y="124">EASY_COM.dll</text>
+            <text class="t" x="227" y="108" data-i18n>Virtual COM port</text><text class="s" id="tp-com" x="227" y="124">COMn</text>
+          </g>
+          <g class="df-line"><path d="M133 92H159" marker-end="url(#df-arrow)"/></g>
+          <g class="df-pill"><rect x="135" y="76" width="22" height="13" rx="6.5"/><text x="146" y="86">COM</text></g>
+          <!-- PlcDock; on narrow screens it moves below the Windows machine -->
+          <g class="srv-g">
+            <g class="df-lane srv"><rect x="308" y="0" width="156" height="232" rx="12"/><text x="386" y="26">PlcDock</text></g>
+            <g class="df-card"><rect class="main" x="321" y="46" width="132" height="92" rx="10"/></g>
+            <g class="df-icon"><g class="acc"><rect x="373" y="58" width="28" height="10" rx="2"/><rect x="373" y="71" width="28" height="10" rx="2"/><circle cx="379" cy="63" r="1.2"/><circle cx="379" cy="76" r="1.2"/><path d="M387 82v6"/></g></g>
+            <g class="df-text"><text class="t" x="387" y="108" data-i18n>Capture port</text><text class="s" id="tp-host" x="387" y="124">?</text></g>
+          </g>
+          <!-- the field; on narrow screens it moves below PlcDock -->
+          <g class="fld-g">
+            <g class="df-lane fld"><rect x="472" y="0" width="290" height="232" rx="12"/><text x="617" y="26" data-i18n>Field</text></g>
+            <g class="df-real df-card"><rect x="481" y="46" width="132" height="92" rx="10"/><rect x="641" y="46" width="118" height="92" rx="10"/></g>
+            <g class="df-real df-icon"><rect x="531" y="62" width="32" height="16" rx="3"/><circle cx="538" cy="70" r="1.4"/><circle cx="545" cy="70" r="1.4"/><path d="M547 78v8"/>
+              <rect x="683" y="58" width="34" height="26" rx="3"/><rect x="689" y="63" width="14" height="8" rx="1"/><path d="M690 77h2M696 77h2M702 77h2M708 77h2"/></g>
+            <g class="df-real df-text"><text class="t" x="547" y="108" data-i18n>Adapter</text><text class="s" id="tp-adapter" x="547" y="124">—</text>
+              <text class="t" x="700" y="108">PLC</text><text class="s" id="tp-plc" x="700" y="124">—</text></g>
+            <g class="df-real df-line real"><path d="M613 92H639" marker-end="url(#df-arrow)"/></g>
+            <g class="df-real df-pill"><rect x="611" y="76" width="30" height="13" rx="6.5"/><text x="626" y="86">RS-232</text></g>
+            <g class="df-mock">
+              <rect class="card" x="481" y="160" width="278" height="56" rx="10"/>
+              <text class="t" x="620" y="184" data-i18n>Mock adapter</text><text class="s" id="tp-mock" x="620" y="201">—</text>
+            </g>
+          </g>
+          <!-- wide: the lanes side by side -->
+          <g class="only-w">
+            <g class="df-line"><path d="M293 92H319" marker-end="url(#df-arrow)"/></g>
+            <g class="df-pill"><rect x="295" y="76" width="22" height="13" rx="6.5"/><text x="306" y="86">TCP</text></g>
+            <g class="df-real df-line real"><path d="M453 92H479" marker-end="url(#df-arrow)"/></g>
+            <g class="df-real df-pill"><rect x="455" y="76" width="22" height="13" rx="6.5"/><text x="466" y="86">TCP</text></g>
+            <g class="df-mock"><path class="df-line mock" d="M387 138V188H479" marker-end="url(#df-arrow)"/>
+              <g class="df-pill mockpill"><rect x="398" y="165" width="52" height="14" rx="7"/><text x="424" y="175" data-i18n>or: Mock</text></g></g>
+          </g>
+          <!-- narrow: one column, the connectors run downwards -->
+          <g class="only-c">
+            <g class="df-line"><path d="M270 138V216" marker-end="url(#df-arrow)"/></g>
+            <g class="df-pill"><rect x="259" y="170" width="22" height="13" rx="6.5"/><text x="270" y="180">TCP</text></g>
+            <g class="df-real df-line real"><path d="M225 310V336H65V388" marker-end="url(#df-arrow)"/></g>
+            <g class="df-real df-pill"><rect x="136" y="329" width="22" height="13" rx="6.5"/><text x="147" y="339">TCP</text></g>
+            <g class="df-mock"><path class="df-line mock" d="M289 264H305V532H279" marker-end="url(#df-arrow)"/>
+              <g class="df-pill mockpill"><rect x="279" y="400" width="52" height="14" rx="7"/><text x="305" y="410" data-i18n>or: Mock</text></g></g>
+          </g>
+          <g class="df-badge">
+            <g data-step="1"><circle cx="161" cy="46" r="10"/><text x="161" y="50">1</text></g>
+            <g data-step="2" class="badge-srv"><circle cx="321" cy="46" r="10"/><text x="321" y="50">2</text></g>
+            <g data-step="3"><circle cx="1" cy="46" r="10"/><text x="1" y="50">3</text></g>
+            <g data-step="4"><circle cx="23" cy="46" r="10"/><text x="23" y="50">4</text></g>
+          </g>
+        </svg>
+        <p class="note tp-hint" data-i18n>The numbers refer to the steps below; a click jumps to the step. The path of the chosen listener is highlighted; address, port, COM number and the device behind it follow your settings.</p>
+        <div class="tp-step" id="tp-step-1"><h3><span class="step-no">1</span><span data-i18n>Virtual COM port driver on the Windows machine</span></h3>
+        <p class="note" data-i18n>EASY_COM.dll opens a COM port. The Windows machine therefore needs a virtual COM port that points to the listen port of this server. Not tested with this package; check licenses and, on current Windows, the driver signature.</p>
+        <div class="table-scroll"><table class="tp-table">
+          <thead><tr><th data-i18n>Driver</th><th data-i18n>Cost</th><th data-i18n>Source</th></tr></thead>
+          <tbody>
+            <tr><td>EXSYS EX-6030 driver</td><td data-i18n>with the adapter</td><td data-i18n>Driver CD; ask the vendor (exsys.de, exsys.ch) for a download</td></tr>
+            <tr><td>HW VSP3</td><td data-i18n>free</td><td><a href="https://blog.hw-group.com/node/5472" target="_blank" rel="noopener">blog.hw-group.com/node/5472</a></td></tr>
+            <tr><td>com0com + hub4com</td><td data-i18n>free</td><td><a href="https://sourceforge.net/projects/com0com/" target="_blank" rel="noopener">sourceforge.net/projects/com0com</a></td></tr>
+            <tr><td>Serial to Ethernet Connector</td><td data-i18n>paid, trial</td><td><a href="https://www.eltima.com/products/serial-to-ethernet-connector" target="_blank" rel="noopener">eltima.com</a></td></tr>
+          </tbody>
+        </table></div></div>
+        <div class="tp-step" id="tp-step-2"><h3><span class="step-no">2</span><span data-i18n>Settings of the package</span></h3>
+        <div class="tp-fields">
+          <label class="field tp-listener"><span>Listener</span><select id="d-entry"></select><small>The port, baud rate and write permission of the package follow this entry</small></label>
+          <label class="field tp-host"><span>Address of this server</span><input type="text" id="d-host" autocomplete="off" spellcheck="false"></label>
+          <label class="field tp-com"><span>COM port on the Windows machine</span><input type="number" id="d-com" min="1" max="255"><small>The port that the Serial to Ethernet driver maps to the listen port above, like the EASY COM server uses it. Empty: the DLL connects over TCP</small></label>
+        </div>
+        </div>
+        <div class="tp-step" id="tp-step-3"><h3><span class="step-no">3</span><span data-i18n>Vendor DLL</span></h3>
+        <p class="note" id="d-dll"></p>
+        <p class="note" data-i18n>The DLL is Eaton's software. PlcDock does not contain it and does not pass it on: you fetch it yourself, only when you click, from Eaton's download server, or upload your own copy, and it stays on your server and in the ZIP for your own machine. Eaton's terms of that download apply to you. Do not give the DLL or the ZIP to others.</p>
+        <div class="actions">
+          <button class="btn" id="d-dll-fetch" onclick="fetchDll()">Fetch DLL from the vendor server</button>
+          <button class="btn" onclick="document.getElementById('d-dll-file').click()">Upload DLL</button>
+          <input type="file" id="d-dll-file" accept=".dll" hidden onchange="uploadDll(this.files[0])">
+          <span class="toast" id="d-dll-toast"></span>
+        </div></div>
+        <div class="tp-step" id="tp-step-4"><h3><span class="step-no">4</span><span data-i18n>Create the package</span></h3>
+        <label class="check"><input type="checkbox" id="d-writes"><span>Include write commands (only possible while the mock is on)</span></label>
+        <label class="check"><input type="checkbox" id="d-safe-writes"><span>Include state-neutral writes (the clock is written back with its own value; also for a real device)</span></label>
+        <div class="actions"><button class="btn" id="d-zip" onclick="downloadProbe()">Download ZIP</button><span class="toast" id="d-probe-toast"></span></div></div>
+      </section>
+    </div>
+
+    <div class="panel" id="tab-recordings" hidden>
+      <section class="card">
+        <h2 data-icon="rec">Recordings</h2>
+        <p class="note" data-i18n>Every session is saved as a log file. Newest first; the list scrolls.</p>
+        <ul id="d-logs" class="log-list"></ul>
+      </section>
+    </div>
+
+    <!-- ── Settings file ────────────────────────────────────────────────── -->
+    <div class="panel" id="tab-settings" hidden>
+      <section class="card">
+        <h2 data-icon="filetext">Settings file</h2>
+        <p class="note" data-i18n>All settings (PLCs, administrator, API account, IP whitelist) are stored in one JSON file. Passwords are only stored as hashes. The folder is set with the VM option <code>-Dplcdock.config-dir</code>.</p>
+        <div class="url-preview" id="settings-path"></div>
+        <div class="url-preview" id="log-path"></div>
+        <div class="actions">
+          <button class="btn" onclick="exportSettings()">Export</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden onchange="importSettings(this.files[0])">
+          <button class="btn" onclick="$('import-file').click()">Import …</button>
+          <span class="toast" id="s-toast"></span>
+        </div>
+        <p class="note" data-i18n>The export is encrypted with a password you choose (AES-256-GCM, key from the password with PBKDF2) and carries a checksum. Importing asks for that password, checks the file and its content, and then replaces the current PLCs, the administrator, the API account and the whitelist. A wrong password or a changed file is rejected and nothing changes.</p>
+      </section>
+    </div>
+  </div>
+
+  <script src="js/setup.js"></script>
+</body>
+</html>

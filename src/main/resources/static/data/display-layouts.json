@@ -1,0 +1,310 @@
+{
+ "_comment": "Display layouts per device family, positions in dialog units (1 unit = --du in console.css). A key sends its name to POST /device/{net}/key; the server takes the key codes from this file. A lamp is drawn when it has a read definition: the object and the index (bit number + 1) of the value rows. L1/L2 of the MFD sit right beside the display, not in the keypad (\"top\" is the position in percent of the display height; red above green as on the photo of a real device, which colour belongs to which lamp is read off one photo): easySoft reads object 14 = command 0x13 (2 bytes) and lights the lamps with bits 1 and 2 of the first byte (bit 0 sets the backlight); not yet checked on a device. To support a new device type add a layout and map its family from e60/devices.json. Checked against the manuals shipped with easySoft (AWB2528-1304, -1423, -1480, -1508): easy400 to easy700 and easy800 share the keypad DEL, ALT, cursor cross, ESC, OK (DEL+ALT together opens the menu); the MFD adds the key * and has 2 LEDs and a backlight.",
+ "layouts": {
+  "easy800": {
+   "label": "easy800",
+   "source": "easySoft 6.30 display dialog 7047",
+   "keys": [
+    {
+     "key": "delalt",
+     "code": 9,
+     "x": 44,
+     "y": 0,
+     "w": 40,
+     "h": 14,
+     "label": "DEL+ALT"
+    },
+    {
+     "key": "del",
+     "code": 7,
+     "x": 0,
+     "y": 15,
+     "w": 28,
+     "h": 14,
+     "label": "DEL"
+    },
+    {
+     "key": "up",
+     "code": 2,
+     "x": 54,
+     "y": 27,
+     "w": 20,
+     "h": 15,
+     "icon": "up"
+    },
+    {
+     "key": "alt",
+     "code": 8,
+     "x": 100,
+     "y": 15,
+     "w": 28,
+     "h": 14,
+     "label": "ALT"
+    },
+    {
+     "key": "left",
+     "code": 1,
+     "x": 27,
+     "y": 46,
+     "w": 20,
+     "h": 15,
+     "icon": "left"
+    },
+    {
+     "key": "right",
+     "code": 4,
+     "x": 81,
+     "y": 46,
+     "w": 20,
+     "h": 15,
+     "icon": "right"
+    },
+    {
+     "key": "esc",
+     "code": 5,
+     "x": 0,
+     "y": 73,
+     "w": 28,
+     "h": 14,
+     "label": "ESC"
+    },
+    {
+     "key": "down",
+     "code": 3,
+     "x": 54,
+     "y": 66,
+     "w": 20,
+     "h": 15,
+     "icon": "down"
+    },
+    {
+     "key": "ok",
+     "code": 6,
+     "x": 100,
+     "y": 73,
+     "w": 28,
+     "h": 14,
+     "label": "OK"
+    }
+   ],
+   "width": 128,
+   "height": 87
+  },
+  "easy700": {
+   "label": "easy700 / easy600",
+   "source": "easySoft 6.30 display dialog 7048",
+   "keys": [
+    {
+     "key": "delalt",
+     "code": 9,
+     "x": 45,
+     "y": 0,
+     "w": 40,
+     "h": 14,
+     "label": "DEL+ALT"
+    },
+    {
+     "key": "del",
+     "code": 7,
+     "x": 0,
+     "y": 14,
+     "w": 28,
+     "h": 14,
+     "label": "DEL"
+    },
+    {
+     "key": "up",
+     "code": 2,
+     "x": 56,
+     "y": 24,
+     "w": 20,
+     "h": 15,
+     "icon": "up"
+    },
+    {
+     "key": "alt",
+     "code": 8,
+     "x": 102,
+     "y": 14,
+     "w": 28,
+     "h": 14,
+     "label": "ALT"
+    },
+    {
+     "key": "left",
+     "code": 1,
+     "x": 28,
+     "y": 45,
+     "w": 20,
+     "h": 15,
+     "icon": "left"
+    },
+    {
+     "key": "right",
+     "code": 4,
+     "x": 82,
+     "y": 45,
+     "w": 20,
+     "h": 15,
+     "icon": "right"
+    },
+    {
+     "key": "esc",
+     "code": 5,
+     "x": 0,
+     "y": 72,
+     "w": 28,
+     "h": 14,
+     "label": "ESC"
+    },
+    {
+     "key": "down",
+     "code": 3,
+     "x": 56,
+     "y": 67,
+     "w": 20,
+     "h": 15,
+     "icon": "down"
+    },
+    {
+     "key": "ok",
+     "code": 6,
+     "x": 102,
+     "y": 72,
+     "w": 28,
+     "h": 14,
+     "label": "OK"
+    }
+   ],
+   "width": 130,
+   "height": 86
+  },
+  "mfd": {
+   "label": "easy-MFD",
+   "source": "easySoft 6.30 display dialog 7046",
+   "keys": [
+    {
+     "key": "delalt",
+     "code": 9,
+     "x": 47,
+     "y": 0,
+     "w": 40,
+     "h": 14,
+     "label": "DEL+ALT"
+    },
+    {
+     "key": "del",
+     "code": 7,
+     "x": 0,
+     "y": 15,
+     "w": 28,
+     "h": 14,
+     "label": "DEL"
+    },
+    {
+     "key": "up",
+     "code": 2,
+     "x": 57,
+     "y": 25,
+     "w": 21,
+     "h": 15,
+     "icon": "up"
+    },
+    {
+     "key": "alt",
+     "code": 8,
+     "x": 106,
+     "y": 15,
+     "w": 28,
+     "h": 14,
+     "label": "ALT"
+    },
+    {
+     "key": "left",
+     "code": 1,
+     "x": 28,
+     "y": 46,
+     "w": 21,
+     "h": 15,
+     "icon": "left"
+    },
+    {
+     "key": "right",
+     "code": 4,
+     "x": 85,
+     "y": 46,
+     "w": 21,
+     "h": 15,
+     "icon": "right"
+    },
+    {
+     "key": "esc",
+     "code": 5,
+     "x": 0,
+     "y": 73,
+     "w": 28,
+     "h": 14,
+     "label": "ESC"
+    },
+    {
+     "key": "down",
+     "code": 3,
+     "x": 57,
+     "y": 67,
+     "w": 21,
+     "h": 15,
+     "icon": "down"
+    },
+    {
+     "key": "ok",
+     "code": 6,
+     "x": 57,
+     "y": 46,
+     "w": 21,
+     "h": 15,
+     "label": "OK"
+    },
+    {
+     "key": "star",
+     "code": 10,
+     "x": 106,
+     "y": 73,
+     "w": 28,
+     "h": 14,
+     "label": "*"
+    }
+   ],
+   "lamps": [
+    {
+     "name": "L1",
+     "color": "red",
+     "top": 15,
+     "read": {
+      "object": 14,
+      "index": 2
+     }
+    },
+    {
+     "name": "L2",
+     "color": "green",
+     "top": 35,
+     "read": {
+      "object": 14,
+      "index": 3
+     }
+    }
+   ],
+   "width": 148,
+   "height": 87
+  }
+ },
+ "families": {
+  "easy800": "easy800",
+  "mfd-titan": "mfd",
+  "easy700": "easy700",
+  "easy600": "easy700",
+  "easy500": "easy700",
+  "easy400": "easy700"
+ },
+ "default": "easy800"
+}

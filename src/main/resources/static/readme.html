@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>README · PlcDock</title>
+  <link rel="icon" type="image/svg+xml" href="img/readme-icon.svg">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="lib/github-markdown-light.css">
+  <link rel="stylesheet" href="css/readme.css">
+</head>
+<body>
+  <header id="header" class="appbar" data-page="readme"></header>
+  <script>initHeader();</script>
+
+  <div class="markdown-body" id="content">
+    <div id="loading">Loading README.md …</div>
+  </div>
+
+  <!-- translate now, not after the heavy library has loaded -->
+  <script>translatePage();</script>
+  <script src="lib/marked.min.js"></script>
+  <script src="js/shared.js"></script>
+  <script src="js/readme-init.js"></script>
+</body>
+</html>

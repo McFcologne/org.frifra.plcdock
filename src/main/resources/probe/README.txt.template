@@ -1,0 +1,32 @@
+PlcDock DLL probe - generated {{time}}
+
+What this is
+  A script that loads the vendor's 32-bit DLL and calls its functions as listed in probe.cfg. PlcDock records the serial
+  traffic at its capture endpoint ({{ip}}:{{port}}), so each call can be matched with the telegrams it caused.
+  probe-calls.log lists every call with a UTC timestamp. Nothing has to be installed on this machine.
+
+Steps
+  1. The DLL (EASY_COM.dll) is already in this folder: PlcDock put it there from the copy that you fetched from the
+     vendor's server or uploaded on the Developer page. It is Eaton's software; it is not part of the PlcDock
+     repository and should not be passed on.
+  2. Check probe.cfg: ip, port, baud and net (the station number) are taken from the settings of the PlcDock server.
+     Set dry_run = 1 to see the list of calls without loading the DLL.
+  3. Switch on the capture endpoint on the Developer page of PlcDock (port {{port}}), then double-click run.cmd.
+  4. Look at the Live view on the Developer page. Keep probe-calls.log together with the capture files in the capture
+     folder of PlcDock; the analyzer (tools/analyze-capture.cjs) reads them.
+
+Virtual COM port driver
+  EASY_COM.dll opens a COM port, so this machine needs a virtual COM port that is mapped to {{ip}}:{{port}}. The
+  Serial to Ethernet driver that came with your adapter does that (for the EXSYS EX-6030 it is on the driver CD; ask
+  the vendor, www.exsys.de or www.exsys.ch, whether it is also available as a download). Alternatives that speak
+  Telnet / RFC 2217 (not tested with this package, check their licenses and, on current Windows, the driver signature):
+    HW VSP3 (free, HW group)             https://blog.hw-group.com/node/5472
+    com0com + hub4com (free, GPL)        https://sourceforge.net/projects/com0com/
+    Serial to Ethernet Connector (paid)  https://www.eltima.com/products/serial-to-ethernet-connector
+  Map the virtual COM number to the capture port of this PlcDock server, then enter that COM number on the Developer
+  page before you create the package.
+
+Notes
+  The default list only reads. Write commands are included only if you asked for them when creating this package; run
+  them only against the simulator (tools/plc-simulator.cjs) or a bench device that controls nothing.
+  Logs can contain passwords. Keep them private.

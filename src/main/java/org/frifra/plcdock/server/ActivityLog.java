@@ -1,0 +1,45 @@
+package org.frifra.plcdock.server;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+
+/** Ring buffer of executed commands and their results, shown as live log in the console. */
+@Service
+final class ActivityLog {
+    private static final Logger LOG = LoggerFactory.getLogger("plcdock.activity");
+    private static final int LIMIT = 500;
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
+
+    /** Caller of the request being handled on this thread (set by {@link SourceFilter} and the telnet listener). */
+    static final ThreadLocal<String> SOURCE = new ThreadLocal<>();
+
+    record Entry(long seq, String time, String folder, String source, String kind, String text) {}
+
+    private final Deque<Entry> entries = new ArrayDeque<>();
+    private long sequence;
+
+    synchronized void add(String folder, String kind, String text) {
+        if (entries.size() == LIMIT) {
+            entries.removeFirst();
+        }
+        String source = SOURCE.get();
+        if ("err".equals(kind)) {
+            LOG.warn("[{}] {} {}", source == null ? "-" : source, folder, text);
+        } else {
+            LOG.info("[{}] {} {} {}", source == null ? "-" : source, folder, kind, text);
+        }
+        entries.addLast(new Entry(++sequence, LocalTime.now().format(TIME), folder, source == null ? "" : source,
+                kind, text));
+    }
+
+    synchronized List<Entry> since(long seq) {
+        return entries.stream().filter(entry -> entry.seq() > seq).toList();
+    }
+}

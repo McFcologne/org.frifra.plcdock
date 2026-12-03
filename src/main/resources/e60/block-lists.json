@@ -1,0 +1,201 @@
+{
+  "description": "Parameter list slots of easy800 projects. Slot index counts 16-bit list counts, starting 860 (file version 8) or 981 (file version 9) bytes behind the start of the device record; see docs/reference/E60-FORMAT.md, Parameter lists. Entries are listed only where evidenced; sizes are record bytes, null where not known.",
+  "confidence": {
+    "confirmed": "list count and field values matched entered values in sample files",
+    "observed": "found in a sample with one block type; sizes consistent over the samples"
+  },
+  "lists": [
+    {
+      "index": 0,
+      "block": "arithmetic",
+      "recordBytes": 73,
+      "confidence": "observed"
+    },
+    {
+      "index": 1,
+      "block": "boolean",
+      "recordBytes": null,
+      "confidence": "observed"
+    },
+    {
+      "index": 2,
+      "block": "comparator",
+      "recordBytes": 58,
+      "confidence": "observed"
+    },
+    {
+      "index": 3,
+      "block": "timing relay",
+      "recordBytes": 81,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 4,
+      "block": "counter relay",
+      "recordBytes": 92,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 5,
+      "block": "7-day time switch",
+      "recordBytes": 131,
+      "confidence": "observed"
+    },
+    {
+      "index": 6,
+      "block": "year time switch",
+      "recordBytes": 131,
+      "confidence": "observed"
+    },
+    {
+      "index": 7,
+      "block": "text display",
+      "recordBytes": 385,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 8,
+      "block": "master reset",
+      "recordBytes": 37,
+      "confidence": "observed"
+    },
+    {
+      "index": 9,
+      "block": "operating hours counter",
+      "recordBytes": 58,
+      "confidence": "observed"
+    },
+    {
+      "index": 10,
+      "block": "synchronize time via NET",
+      "recordBytes": 32,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 11,
+      "block": "analog comparator",
+      "recordBytes": 109,
+      "confidence": "observed"
+    },
+    {
+      "index": 12,
+      "block": "PT1 signal smoothing filter",
+      "recordBytes": 80,
+      "confidence": "observed"
+    },
+    {
+      "index": 13,
+      "block": "value limitation",
+      "recordBytes": 80,
+      "confidence": "observed"
+    },
+    {
+      "index": 14,
+      "block": "value scaling",
+      "recordBytes": 104,
+      "confidence": "observed"
+    },
+    {
+      "index": 15,
+      "block": "pulse width modulation",
+      "recordBytes": 69,
+      "confidence": "observed"
+    },
+    {
+      "index": 16,
+      "block": "set cycle time",
+      "recordBytes": 44,
+      "confidence": "observed"
+    },
+    {
+      "index": 17,
+      "block": "numerical converter",
+      "recordBytes": 60,
+      "confidence": "observed"
+    },
+    {
+      "index": 18,
+      "block": "block comparison",
+      "recordBytes": 72,
+      "confidence": "observed"
+    },
+    {
+      "index": 19,
+      "block": "block transfer",
+      "recordBytes": 72,
+      "confidence": "observed"
+    },
+    {
+      "index": 20,
+      "block": "PID controller",
+      "recordBytes": 137,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 21,
+      "block": "high-speed counter",
+      "recordBytes": 92,
+      "confidence": "observed"
+    },
+    {
+      "index": 22,
+      "block": "frequency counter",
+      "recordBytes": 92,
+      "confidence": "observed"
+    },
+    {
+      "index": 24,
+      "block": "data block",
+      "recordBytes": 57,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 25,
+      "block": "get value from the NET",
+      "recordBytes": 64,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 26,
+      "block": "put value to the NET",
+      "recordBytes": 47,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 33,
+      "block": "shift register",
+      "recordBytes": 166,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 34,
+      "block": "table function",
+      "recordBytes": 74,
+      "confidence": "observed"
+    },
+    {
+      "index": 35,
+      "block": "conditional jump",
+      "recordBytes": 37,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 37,
+      "block": "pulse output",
+      "recordBytes": null,
+      "confidence": "observed"
+    },
+    {
+      "index": 38,
+      "block": "data multiplexer",
+      "recordBytes": 153,
+      "confidence": "confirmed"
+    },
+    {
+      "index": 39,
+      "block": "serial protocol",
+      "recordBytes": null,
+      "confidence": "observed"
+    }
+  ]
+}

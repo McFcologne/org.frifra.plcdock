@@ -1,0 +1,1242 @@
+openapi: 3.0.3
+info:
+  title: PlcDock REST API
+  description: |
+    RESTful interface for PlcDock — a gateway for Moeller/Eaton EASY PLC devices.
+
+    All responses are JSON objects with an `ok` boolean field.
+    On success: `{ "ok": true, "result": { ... } }` — `result` is a typed object (numbers are numbers,
+    values that are not set are `null`). Commands without a value answer `{ "ok": true }`.
+    On error:   `{ "ok": false, "error": "...", "code": "...", "number": 2, "deviceError": 64 }` —
+    `code`, `number` (DLL result code) and `deviceError` are only present when the device or the function block caused the error.
+
+    Time switch days run from 0 (Sunday) to 6 (Saturday). A missing day, date or time is `null`.
+
+    The REST API is served on the same port as the existing HTTP interface.
+    All existing endpoints (`/easy.cmd`, `/index.html`, …) are unchanged.
+  version: "1.0.0"
+  contact:
+    name: Michael Fritzsche
+  license:
+    name: Copyright 2009-2026 Michael Fritzsche
+
+servers:
+  - url: http://localhost:8083/api/v1
+    description: Default local instance (port from the PlcDock configuration)
+  - url: http://localhost:8083/{folder}/api/v1
+    description: A PLC instance below its own folder
+    variables:
+      folder:
+        default: heizung
+        description: Folder of the PLC instance (Settings, PLCs)
+
+security:
+  - basicAuth: []
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: Optional — only enforced when basic authentication is enabled in the PlcDock settings
+
+  schemas:
+    OkResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          example: true
+        result:
+          description: Typed result of the call; absent for calls without a value
+
+    ErrorResponse:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: string
+          description: Human-readable error description
+        code:
+          type: string
+          enum: [DEVICE_ADVERSE_RESPONSE, FB_NOT_EXIST, FB_NO_CONSTANT_PARAMETER]
+        number:
+          type: integer
+          description: DLL result code (2 device adverse response, 12 function block does not exist, 13 no constant parameter)
+        deviceError:
+          type: integer
+          description: Error number reported by the device (with DEVICE_ADVERSE_RESPONSE)
+
+    Connection:
+      type: object
+      description: One adapter connection; the connection parameters are separate from its state.
+      properties:
+        name: { type: string, example: Keller, description: Name of the PLC instance }
+        folder: { type: string, example: keller, description: Folder of the instance below which its REST API lives }
+        type: { type: string, example: easy-serial, description: Configured device type }
+        mock: { type: boolean, example: false, description: The instance talks to a simulated PLC }
+        connection:
+          type: object
+          properties:
+            mode: { type: string, example: raw, description: "Connection mode of the adapter: raw, telnet (RFC 2217) or auto" }
+            com: { type: integer, nullable: true, example: 1, description: "COM number for the vendor software" }
+            host: { type: string, nullable: true, example: 192.168.1.50, description: Address of the serial adapter }
+            port: { type: integer, nullable: true, example: 8000, description: TCP port of the serial adapter }
+            baudRate: { type: integer, example: 9600 }
+            idleTimeoutSeconds: { type: integer, example: 300, description: The connection is closed after this idle time }
+            waitingTimeMs: { type: integer, example: 1500, description: Waiting time for an answer of the device }
+        state:
+          type: object
+          properties:
+            connected: { type: boolean, example: true }
+            status: { type: string, example: "Connected 192.168.1.50:8000" }
+            sharedWith:
+              type: array
+              items: { type: string }
+              description: External clients that share the connection
+            lastError: { type: string, nullable: true, example: "0" }
+
+    Operand:
+      type: object
+      properties:
+        net: { type: integer, example: 1 }
+        object: { type: integer, example: 4 }
+        index: { type: integer, example: 3 }
+        length: { type: integer, description: Only in the answer of a write }
+        pulse:
+          type: object
+          description: Only in the answer of a pulse write
+          properties:
+            on: { type: integer }
+            off: { type: integer }
+            ms: { type: integer }
+        value: { type: integer, description: Left out for a pulse }
+        plc: { type: string, description: Folder of the PLC instance }
+        type: { type: string, enum: [marker, object] }
+        device: { type: string, description: Device name from the project, if known }
+        text: { type: string, description: Saved text of the operand, if known }
+
+    DateValue:
+      type: object
+      properties:
+        year: { type: integer, example: 26 }
+        month: { type: integer, example: 3 }
+        day: { type: integer, example: 1 }
+
+    TimeValue:
+      type: object
+      nullable: true
+      properties:
+        hour: { type: integer, example: 7 }
+        minute: { type: integer, example: 0 }
+
+    YearTimeSwitch:
+      type: object
+      properties:
+        on: { $ref: '#/components/schemas/DateValue' }
+        off: { $ref: '#/components/schemas/DateValue' }
+
+    DayTimeSwitch:
+      type: object
+      properties:
+        days:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: integer, nullable: true, minimum: 0, maximum: 6 }
+          description: Two days, 0 = Sunday … 6 = Saturday; null = not set
+        on: { $ref: '#/components/schemas/TimeValue' }
+        off: { $ref: '#/components/schemas/TimeValue' }
+
+    ClockBody:
+      type: object
+      required: [year, month, day, hour, minute]
+      properties:
+        year:
+          type: integer
+          description: Two-digit year as the device holds it
+          example: 26
+        month:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 4
+        day:
+          type: integer
+          minimum: 1
+          maximum: 31
+          example: 8
+        hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          example: 14
+        minute:
+          type: integer
+          minimum: 0
+          maximum: 59
+          example: 30
+
+    OpenComBody:
+      type: object
+      required: [port, baud]
+      properties:
+        port:
+          type: integer
+          description: COM port number (e.g. 1 for COM1)
+          example: 1
+        baud:
+          type: integer
+          description: Baud rate
+          example: 9600
+
+    OpenEthernetBody:
+      type: object
+      required: [ip, port, baud]
+      properties:
+        ip:
+          type: string
+          description: IP address or hostname of the EASY device
+          example: "192.168.1.100"
+        port:
+          type: integer
+          description: TCP port of the EASY device
+          example: 121
+        baud:
+          type: integer
+          description: Virtual baud rate
+          example: 9600
+        noBaudScan:
+          type: boolean
+          description: Skip automatic baud rate detection
+          default: false
+
+    WaitingTimeBody:
+      type: object
+      required: [ms]
+      properties:
+        ms:
+          type: integer
+          description: Waiting time in milliseconds
+          example: 1000
+
+    UnlockBody:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          description: Device password
+          example: "easypass"
+
+    WriteObjectBody:
+      type: object
+      required: [length]
+      properties:
+        length:
+          type: integer
+          description: Data length in bytes (typically 1)
+          example: 1
+        value:
+          type: integer
+          description: Value to write (0–255). Required unless pulse is specified.
+          example: 1
+        pulse:
+          type: object
+          description: >
+            Pulse mode: write `on`, wait `ms` milliseconds, then write `off`.
+            Mutually exclusive with `value`.
+          required: [on, off, ms]
+          properties:
+            on:
+              type: integer
+              description: Value to write first
+              example: 1
+            off:
+              type: integer
+              description: Value to write after the delay
+              example: 0
+            ms:
+              type: integer
+              description: Delay between on and off in milliseconds
+              example: 500
+
+    WriteYearTimeSwitchBody:
+      type: object
+      required: [on, off]
+      properties:
+        on: { $ref: '#/components/schemas/DateValue' }
+        off: { $ref: '#/components/schemas/DateValue' }
+
+    Write7DayTimeSwitchBody:
+      type: object
+      properties:
+        days:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: integer, nullable: true, minimum: 0, maximum: 6 }
+          description: Two days, 0 = Sunday … 6 = Saturday; null or missing = not set
+        on: { $ref: '#/components/schemas/TimeValue' }
+        off: { $ref: '#/components/schemas/TimeValue' }
+
+  responses:
+    Ok:
+      description: Success
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OkResponse'
+    BadRequest:
+      description: Missing or invalid parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Unknown endpoint or resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+# ── Paths ────────────────────────────────────────────────────────────────────
+
+paths:
+
+  # ── System ────────────────────────────────────────────────────────────────
+
+  /system:
+    get:
+      summary: Server status
+      description: Returns the name of the server and the instance addressed by the URL.
+      operationId: getSystem
+      tags: [System]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          name: { type: string, example: PlcDock }
+                          instance: { $ref: '#/components/schemas/Connection' }
+
+  /system/error:
+    get:
+      summary: Last system error
+      description: Returns the last error message of the connection.
+      operationId: getLastSystemError
+      tags: [System]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          lastError: { type: string, nullable: true }
+
+  /system/connections:
+    get:
+      summary: Open connections
+      description: Lists all configured connections (`connections`, each as a Connection object) across all instances.
+      operationId: getSystemConnections
+      tags: [System]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          connections:
+                            type: array
+                            items: { $ref: '#/components/schemas/Connection' }
+
+  # ── Connection ────────────────────────────────────────────────────────────
+
+  /connection:
+    get:
+      summary: Connection overview
+      description: The connection of this instance, with connection parameters and state separated.
+      operationId: getConnection
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Connection'
+
+  /connection/baudrate:
+    get:
+      summary: Current baud rate
+      description: Returns the baud rate currently negotiated on the active connection.
+      operationId: getBaudrate
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          baudRate: { type: integer, example: 9600 }
+
+  /connection/waitingtime:
+    get:
+      summary: Get user waiting time
+      description: Returns the configured inter-command waiting time in milliseconds.
+      operationId: getWaitingTime
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          waitingTimeMs: { type: integer, example: 1000 }
+    put:
+      summary: Set user waiting time
+      operationId: setWaitingTime
+      tags: [Connection]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WaitingTimeBody'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          waitingTimeMs: { type: integer, example: 1000 }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /connection/com:
+    post:
+      summary: Open COM port
+      description: Opens a serial COM port connection to an EASY device.
+      operationId: openCom
+      tags: [Connection]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenComBody'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Connection'
+        "400": { $ref: '#/components/responses/BadRequest' }
+    delete:
+      summary: Close COM port
+      description: Closes the active serial COM port connection.
+      operationId: closeCom
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Connection'
+
+  /connection/ethernet:
+    post:
+      summary: Open Ethernet port
+      description: Opens a TCP connection to an EASY device over Ethernet.
+      operationId: openEthernet
+      tags: [Connection]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenEthernetBody'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Connection'
+        "400": { $ref: '#/components/responses/BadRequest' }
+    delete:
+      summary: Close Ethernet port
+      description: Closes the active Ethernet connection.
+      operationId: closeEthernet
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Connection'
+
+  # ── Device ────────────────────────────────────────────────────────────────
+
+  /device/{netId}/clock:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Network node ID (0 = local, 1–8 = network station)
+        example: 1
+    get:
+      summary: Read device clock
+      operationId: readClock
+      x-answer-examples:
+        - summary: Clock of the station NET-ID 1
+          value: { ok: true, result: { year: 26, month: 11, day: 29, hour: 13, minute: 45 } }
+      tags: [Device]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/ClockBody'
+        "400": { $ref: '#/components/responses/BadRequest' }
+    put:
+      summary: Write device clock
+      operationId: writeClock
+      tags: [Device]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClockBody'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/ClockBody'
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/start:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1
+    post:
+      summary: Start PLC program
+      operationId: startProgram
+      tags: [Device]
+      responses:
+        "200": { $ref: '#/components/responses/Ok' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/stop:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1
+    post:
+      summary: Stop PLC program
+      operationId: stopProgram
+      tags: [Device]
+      responses:
+        "200": { $ref: '#/components/responses/Ok' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/unlock:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1
+    post:
+      summary: Unlock device
+      description: Unlocks the device for writing operations using the device password.
+      operationId: unlockDevice
+      tags: [Device]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnlockBody'
+      responses:
+        "200": { $ref: '#/components/responses/Ok' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/lock:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1
+    post:
+      summary: Lock device
+      description: Locks the device against write operations.
+      operationId: lockDevice
+      tags: [Device]
+      responses:
+        "200": { $ref: '#/components/responses/Ok' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  # ── Objects ───────────────────────────────────────────────────────────────
+
+  /device/{netId}/objects/{obj}/{index}:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Network node ID
+        example: 1
+      - name: obj
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Object type (0 = digital input I, 1 = digital output Q, 4 = marker M, see the object list of the PLC Explorer)
+        example: 4
+      - name: index
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Object index (1-based)
+        example: 1
+    get:
+      summary: Read object value
+      description: Reads a single process-image object (input, output, marker, etc.) from the device.
+      operationId: readObjectValue
+      x-answer-examples:
+        - summary: Marker M1 of the station NET-ID 1
+          value: { ok: true, result: { net: 1, object: 4, index: 1, value: 1, plc: heizung, type: marker } }
+      tags: [Objects]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Operand'
+        "400": { $ref: '#/components/responses/BadRequest' }
+    put:
+      summary: Write object value
+      description: |
+        Writes a value to a process-image object.
+
+        **Normal mode:** provide `length` and `value`.
+
+        **Pulse mode:** provide `length` and a `pulse` object with `on`, `off`, and `ms`.
+        The device will be set to `on`, held for `ms` milliseconds, then set to `off`.
+        Useful for toggling relay outputs.
+      operationId: writeObjectValue
+      x-answer-examples:
+        - summary: Answer to the normal write
+          value: { ok: true, result: { net: 1, object: 4, index: 1, length: 1, value: 1, plc: heizung, type: marker } }
+        - summary: Answer to the pulse write (the value is left out)
+          value: { ok: true, result: { net: 1, object: 4, index: 1, length: 1, pulse: { on: 1, off: 0, ms: 300 }, plc: heizung, type: marker } }
+      tags: [Objects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteObjectBody'
+            examples:
+              normal:
+                summary: Set marker M1 to 1
+                value: { "length": 1, "value": 1 }
+              pulse:
+                summary: Pulse marker M1 for 500 ms
+                value: { "length": 1, "pulse": { "on": 1, "off": 0, "ms": 500 } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Operand'
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  # ── Time switches ─────────────────────────────────────────────────────────
+
+  /device/{netId}/yeartimeswitch/{switchIdx}/{channel}:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1
+      - name: switchIdx
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Year time switch index (device-dependent)
+        example: 1
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Channel number within the time switch
+        example: 1
+    get:
+      summary: Read year time switch channel
+      operationId: readYearTimeSwitch
+      tags: [Time Switches]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        allOf:
+                          - type: object
+                            properties:
+                              net: { type: integer }
+                              index: { type: integer }
+                              channel: { type: integer }
+                          - $ref: '#/components/schemas/YearTimeSwitch' 
+        "400": { $ref: '#/components/responses/BadRequest' }
+    put:
+      summary: Write year time switch channel
+      operationId: writeYearTimeSwitch
+      tags: [Time Switches]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteYearTimeSwitchBody'
+            example:
+              on: { year: 26, month: 3, day: 1 }
+              off: { year: 26, month: 10, day: 31 }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        allOf:
+                          - type: object
+                            properties:
+                              net: { type: integer }
+                              index: { type: integer }
+                              channel: { type: integer }
+                          - $ref: '#/components/schemas/YearTimeSwitch' 
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/7daytimeswitch/{switchIdx}/{channel}:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1
+      - name: switchIdx
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: 7-day time switch index (device-dependent)
+        example: 1
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Channel number within the time switch
+        example: 1
+    get:
+      summary: Read 7-day time switch channel
+      operationId: read7DayTimeSwitch
+      tags: [Time Switches]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        allOf:
+                          - type: object
+                            properties:
+                              net: { type: integer }
+                              index: { type: integer }
+                              channel: { type: integer }
+                          - $ref: '#/components/schemas/DayTimeSwitch' 
+        "400": { $ref: '#/components/responses/BadRequest' }
+    put:
+      summary: Write 7-day time switch channel
+      operationId: write7DayTimeSwitch
+      tags: [Time Switches]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Write7DayTimeSwitchBody'
+            example:
+              days: [1, 5]
+              on: { hour: 7, minute: 0 }
+              off: { hour: 22, minute: 0 }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        allOf:
+                          - type: object
+                            properties:
+                              net: { type: integer }
+                              index: { type: integer }
+                              channel: { type: integer }
+                          - $ref: '#/components/schemas/DayTimeSwitch' 
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  # ── Additions: instances, identification, display, keys, scans ─────────────
+
+  /instances:
+    get:
+      summary: List the PLC instances
+      description: |
+        Lists every PLC instance of this PlcDock with its connection parameters and state. This call is the same under
+        every folder and is not wrapped in `result`.
+      operationId: listInstances
+      tags: [System]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  instances:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, example: heizung }
+                        folder: { type: string, description: "Folder of the instance; empty for the default PLC" }
+                        type: { type: string, example: easy-serial }
+                        mode: { type: string, description: "Connection mode of the adapter (raw, telnet or auto)" }
+                        com: { type: integer }
+                        host: { type: string }
+                        port: { type: integer }
+                        baudRate: { type: integer }
+                        idleTimeoutSeconds: { type: integer }
+                        waitingTimeMs: { type: integer }
+                        connected: { type: boolean }
+                        status: { type: string }
+                        lastError: { type: string }
+                        mock: { type: boolean }
+
+  /connection/tcp:
+    get:
+      summary: Test the TCP connection
+      description: Opens the connection to the adapter if needed and answers with the endpoint that is connected.
+      operationId: testTcp
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          connected: { type: boolean, example: true }
+                          endpoint: { type: string, example: "192.168.1.50:8000" }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /connection/identify:
+    get:
+      summary: Identify the directly attached device
+      description: Reads the identification of the controller on the serial line (NET-ID 0). The answer is the device code.
+      operationId: identify
+      x-answer-examples:
+        - summary: The directly attached controller
+          value: { ok: true, result: { device: "65" } }
+      tags: [Connection]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          device: { type: string, example: "65", description: "Device code as the controller reports it" }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/info:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema: { type: integer }
+        description: "Network node ID (0 = directly attached controller, 1-8 = network station)"
+        example: 1
+    get:
+      summary: Read device information
+      description: |
+        Reads the information block of the device: operating system version, device code and the family PlcDock derives from it.
+        `family` and `layout` select the display and the keys of the PLC Explorer. `data` is the raw block as hexadecimal text.
+      operationId: readInfo
+      x-answer-examples:
+        - summary: An EASY 819 with operating system V1.21.311
+          value: { ok: true, result: { version: V1.21.311, code: 65, model: EASY 819-DC-RC, family: easy800, layout: easy800, data: "4100312e32313701" } }
+      tags: [Device]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          version: { type: string, example: V1.21.311 }
+                          code: { type: integer, example: 65 }
+                          model: { type: string, example: EASY 819-DC-RC }
+                          family: { type: string, example: easy800 }
+                          layout: { type: string, example: easy800 }
+                          data: { type: string, description: Raw information block, hexadecimal }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/display:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema: { type: integer }
+        description: "Network node ID (0 = directly attached controller, 1-8 = network station)"
+        example: 1
+    get:
+      summary: Read the display
+      description: |
+        Reads the display of the device like the vendor software: the character cells of the screen and the blink phase of the
+        clock colon. The answer is cached for a short time, so several clients can poll it without loading the serial line.
+        `lines` holds the characters, `raw` the cells as the device sends them (hexadecimal; a character code and an
+        attribute byte per cell) and `header` the head of the telegram.
+      operationId: readDisplay
+      x-answer-examples:
+        - summary: The status display of an EASY 800 (the cell data is shortened)
+          value: { ok: true, result: { columns: 16, rows: 4, lines: [ "I ............  ", "     I NT1 AC P ", "MI 12:45        ", "Q ........  RUN " ], blink: false, header: "0f0000002009030000008000", raw: "490020002e00…" } }
+      tags: [Device]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          columns: { type: integer, example: 16 }
+                          rows: { type: integer, example: 4 }
+                          lines:
+                            type: array
+                            items: { type: string }
+                            example: ["I ............  ", "     I NT1 AC P ", "MI 12:45        ", "Q ........  RUN "]
+                          blink: { type: boolean }
+                          header: { type: string, description: Head of the telegram, hexadecimal }
+                          raw: { type: string, description: Character cells, hexadecimal }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/key:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema: { type: integer }
+        description: "Network node ID (0 = directly attached controller, 1-8 = network station)"
+        example: 1
+    post:
+      summary: Press a key
+      description: |
+        Sends a key press to the device, like pressing the key on its front. **This is a write to the PLC:** the key can
+        change menus, values and the state of the program.
+      operationId: pressKey
+      tags: [Device]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  enum: [del, alt, up, down, left, right, ok, esc, delalt, star]
+                  description: "Key name; `delalt` is DEL and ALT together, `star` the extra key of the MFD-Titan"
+            examples:
+              ok:
+                summary: Press OK
+                value: { key: ok }
+      responses:
+        "200": { $ref: '#/components/responses/Ok' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+  /device/{netId}/objects/{obj}/scan:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema: { type: integer }
+        description: "Network node ID (0 = directly attached controller, 1-8 = network station)"
+        example: 1
+      - name: obj
+        in: path
+        required: true
+        schema: { type: integer }
+        description: Object type (see the object list of the PLC Explorer)
+        example: 4
+      - name: nameNet
+        in: query
+        required: false
+        schema: { type: integer, minimum: 1, maximum: 8 }
+        description: "For NET-ID 0 only: the NET-ID under which the saved names of the station are kept (default 1)"
+    get:
+      summary: Read all operands of an object type
+      description: |
+        Reads the whole image of an object type (for example all markers or all outputs) in one call and returns one entry
+        per operand with its saved name. The answer is not wrapped in `result`; it is cached for a short time. This is the
+        call the PLC Explorer uses.
+      operationId: scanObject
+      x-answer-examples:
+        - summary: The first markers of NET-ID 5, with saved names
+          value: { ok: true, net: 5, object: 4, markers: [ { index: 1, value: 1, name: Night mode }, { index: 2, value: 0, name: "" }, { index: 3, value: 0, name: "" } ] }
+      tags: [Objects]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  net: { type: integer, example: 1 }
+                  object: { type: integer, example: 4 }
+                  markers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        index: { type: integer, example: 1 }
+                        value: { type: integer, example: 0 }
+                        name: { type: string, description: Saved name of the operand, empty if none, example: Hall light }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "502":
+          description: The device did not answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /device/{netId}/objects/{obj}/{index}/value:
+    parameters:
+      - name: netId
+        in: path
+        required: true
+        schema: { type: integer }
+        example: 1
+      - name: obj
+        in: path
+        required: true
+        schema: { type: integer }
+        example: 4
+      - name: index
+        in: path
+        required: true
+        schema: { type: integer }
+        example: 1
+    get:
+      summary: Read an operand
+      description: |
+        Reads one operand like `GET /device/{netId}/objects/{obj}/{index}`, through the operand function that also knows
+        markers by their saved names. The answer carries the PLC, the type and the saved text of the operand when known.
+      operationId: readOperand
+      x-answer-examples:
+        - summary: Output Q1 of NET-ID 5 with its saved name
+          value: { ok: true, result: { net: 5, object: 1, index: 1, value: 0, plc: heizung, type: object, text: Hall light } }
+      tags: [Objects]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/Operand'
+        "400": { $ref: '#/components/responses/BadRequest' }
+
+tags:
+  - name: System
+    description: Server status and diagnostics
+  - name: Connection
+    description: Manage COM port and Ethernet connections to EASY devices
+  - name: Device
+    description: Device-level operations (clock, program control, lock/unlock)
+  - name: Objects
+    description: Read and write PLC inputs, outputs, markers, and other objects
+  - name: Time Switches
+    description: Configure year and 7-day time switch schedules
