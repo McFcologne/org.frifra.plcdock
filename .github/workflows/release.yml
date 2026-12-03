@@ -1,0 +1,203 @@
+name: Release PlcDock
+# A tag (v0.2.0), pushed or created with a release on GitHub, becomes a GitHub release with plcdock-<version>.jar and
+#   its SBOM plcdock-<version>.sbom.cdx.json.
+#   The job artifact only carries it to the release job and is deleted after a day.
+#   The Docker image is not a release file: it is pulled from a registry, or built locally with scripts/image.sh
+#   for a machine without registry access.
+# The Docker image goes to the GitHub Container Registry: ghcr.io/<owner>/plcdock:<version> for amd64 and arm64,
+# and :latest for a plain x.y.z version; with the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN also to
+# Docker Hub as <username>/plcdock (searchable, and Synology's Container Manager shows its updates). Started by hand
+# with a tag (Actions > Release PlcDock > Run workflow), the run only publishes that tag's image and leaves its release
+# alone, e.g. for a release that is already published.
+# While the repository is private, no image is published (the image jobs are skipped) and the release only carries the JAR;
+# the image is built locally with scripts/image.sh. Publishing starts with the first tag after the repository is public.
+# The version comes from the tag (v0.2.0 gives 0.2.0) and replaces the version of the pom for the build and the image.
+on:
+  push:
+    tags: ['v[0-9]*']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag whose image is published (e.g. v0.2.0)'
+        required: true
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+        run: |
+          case "$TAG" in v[0-9]*) ;; *) echo "Not a version tag: $TAG"; exit 1;; esac
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  server:
+    needs: version
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build and test
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          mvn -B -q versions:set -DnewVersion="$v" -DgenerateBackupPoms=false
+          mvn -B verify
+          # Maven deliberately keeps the runnable file name stable; the release asset is versioned here.
+          cp target/plcdock-server.jar "plcdock-$v.jar"
+          # CycloneDX SBOM of the runtime dependencies, released next to the JAR
+          mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DoutputFormat=json -DoutputName=plcdock-sbom -DincludeTestScope=false
+          cp target/plcdock-sbom.json "plcdock-$v.sbom.cdx.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-jar
+          retention-days: 1
+          path: |
+            plcdock-*.jar
+            plcdock-*.sbom.cdx.json
+
+  image:
+    needs: version
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the ${{ matrix.arch }} image and push it to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          image="ghcr.io/$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')/plcdock"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # The Dockerfile builds with the version of the pom: set the tag's version first
+          mvn -B -q versions:set -DnewVersion="$v" -DgenerateBackupPoms=false
+          # Straight from the build to the registry: no image file. Without provenance and SBOM the stage is a plain
+          # image manifest, which publish-image joins into one tag.
+          docker buildx build --platform "linux/${{ matrix.arch }}" --build-context git=.git \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.description=PlcDock: gateway, viewer and live monitor for Eaton/Moeller EASY controllers" \
+            --label "org.opencontainers.image.licenses=MIT" --label "org.opencontainers.image.version=$v" \
+            --provenance=false --sbom=false \
+            -t "$image:$v-${{ matrix.arch }}" --push .
+
+  publish-image:
+    # One tag for both architectures; docker pull picks the one of the host.
+    needs: [version, image]
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Tag the multi-architecture image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          image="ghcr.io/$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')/plcdock"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          targets="$image"
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+            targets="$targets docker.io/$(echo "$DOCKERHUB_USERNAME" | tr '[:upper:]' '[:lower:]')/plcdock"
+          else
+            echo "No Docker Hub secrets: published to ghcr.io only"
+          fi
+          set --
+          for target in $targets; do
+            set -- "$@" -t "$target:$v"
+            case $v in *[!0-9.]*) ;; *) set -- "$@" -t "$target:latest";; esac  # latest only for a plain x.y.z version
+          done
+          docker buildx imagetools create "$@" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "index:org.opencontainers.image.description=PlcDock: gateway, viewer and live monitor for Eaton/Moeller EASY controllers" \
+            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            "$image:$v-amd64" "$image:$v-arm64"
+      - name: Docker Hub description from docs/DOCKERHUB.md
+        # Needs a token with Read, Write, Delete; a failure only warns, the images are published already.
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ] || { echo "No Docker Hub secrets"; exit 0; }
+          user=$(echo "$DOCKERHUB_USERNAME" | tr '[:upper:]' '[:lower:]')
+          jwt=$(jq -n --arg u "$DOCKERHUB_USERNAME" --arg p "$DOCKERHUB_TOKEN" '{username:$u,password:$p}' \
+            | curl -fsS -H 'Content-Type: application/json' -d @- https://hub.docker.com/v2/users/login | jq -r .token) \
+            || { echo "::warning::Docker Hub sign-in for the description failed"; exit 0; }
+          jq -n --rawfile full docs/DOCKERHUB.md \
+            --arg short "Self-hosted gateway, viewer and live monitor for Eaton/Moeller EASY PLCs over a serial-over-TCP adapter" \
+            '{description:$short,full_description:$full}' \
+            | curl -fsS -o /dev/null -X PATCH -H "Authorization: Bearer $jwt" -H 'Content-Type: application/json' -d @- \
+              "https://hub.docker.com/v2/repositories/$user/plcdock/" \
+            || echo "::warning::Docker Hub description not updated (the token needs Read, Write, Delete)"
+
+  release:
+    # publish-image too: no release without its Docker tags (skipped while the repository is private).
+    needs: [version, server, image, publish-image]
+    if: >-
+      !cancelled() && github.event_name != 'workflow_dispatch'
+      && needs.server.result == 'success'
+      && contains('success skipped', needs.image.result)
+      && contains('success skipped', needs.publish-image.result)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Only the release files by name: an artifact added to the run later is not published by accident.
+      - uses: actions/download-artifact@v8
+        with:
+          name: server-jar
+          path: assets
+      - name: Create or complete the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          # The version's section of CHANGELOG.md ("## 0.2.0"), when there is one, goes above the commit list GitHub generates.
+          : > notes.md
+          [ -f CHANGELOG.md ] && awk -v v="$v" '$0 ~ "^## v?" v "$" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          # Created as a draft, completed file by file (with retries), then published, also
+          # when a later run completes a release that is still a draft.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -s notes.md ]; then set -- --notes-file notes.md; else set --; fi
+            gh release create "$TAG" --draft --title "PlcDock $v" --generate-notes --verify-tag "$@"
+          fi
+          for file in assets/plcdock-"$v".jar assets/plcdock-"$v".sbom.cdx.json; do
+            [ -f "$file" ] || { echo "Missing release file $file"; exit 1; }
+            ok=
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$file" --clobber; then ok=1; break; fi
+              echo "Upload of $file failed (attempt $attempt)"; sleep 15
+            done
+            [ -n "$ok" ] || { echo "Could not upload $file"; exit 1; }
+          done
+          gh release edit "$TAG" --draft=false --latest
