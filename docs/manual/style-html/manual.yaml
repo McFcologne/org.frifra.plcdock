@@ -1,0 +1,9 @@
+brand-a: Plc
+brand-b: Dock
+kicker: USER MANUAL
+lead: One gateway for your EASY controllers. PlcDock shows the display, the inputs and outputs live, and offers a REST API for your smart home.
+chips:
+  - Console
+  - PLC Explorer
+  - E60 Editor
+  - REST API

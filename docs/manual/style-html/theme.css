@@ -1,0 +1,22 @@
+/* PlcDock look of the HTML manual (docs/manual/style-html). One file per product: the colours, the fonts and the
+   dot raster of the cover. The layout itself is in manual.css and is the same for every product. */
+@font-face{font-family:"Space Grotesk";src:url(/fonts/SpaceGrotesk.woff2) format("woff2");font-weight:300 700;font-style:normal}
+@font-face{font-family:"Inter";src:url(/fonts/Inter.woff2) format("woff2");font-weight:100 900;font-style:normal}
+@font-face{font-family:"JetBrains Mono";src:url(/fonts/JetBrainsMono.woff2) format("woff2");font-weight:100 800;font-style:normal}
+:root{
+  --font-display:"Space Grotesk","DejaVu Sans",sans-serif;
+  --font-body:"Inter","DejaVu Sans",sans-serif;
+  --font-mono:"JetBrains Mono","DejaVu Sans Mono",monospace;
+  --ink:#07111F;        /* text, cover, code blocks */
+  --deep:#0B2A5B;       /* chapter openers */
+  --muted:#56627A;
+  --line:#D6DEEC;
+  --soft:#EEF3FC;       /* inline code, notes */
+  --accent:#2F7BFF;     /* decoration, numbers on dark */
+  --accent-text:#1A5FD6;/* links and numbers on white (contrast 6+) */
+  --accent-light:#8DB8FF;
+  --highlight:#FFB81C;  /* the second colour: bars, markers */
+  --on-dark:#E3ECFA;
+  --on-dark-muted:#9FB2D3;
+  --dots:#5C8FE6;
+}

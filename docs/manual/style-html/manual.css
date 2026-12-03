@@ -1,0 +1,131 @@
+/* Layout of the HTML manual: the same for every product, the colours come from theme.css. Printed by Chromium with
+   Paged.js (page boxes, running heads, page numbers in the table of contents). A4 = 794 x 1123 CSS px. */
+@page{size:A4;margin:24mm 20mm 22mm 20mm;
+  @top-left{content:string(doctitle);font:500 8pt var(--font-mono);color:var(--muted);border-bottom:0.5pt solid var(--line);vertical-align:bottom;padding-bottom:6pt}
+  @top-right{content:string(chapter, first);font:500 8pt var(--font-mono);color:var(--muted);border-bottom:0.5pt solid var(--line);vertical-align:bottom;padding-bottom:6pt}
+  @bottom-left{content:"Version " string(version);font:400 8pt var(--font-mono);color:var(--muted);vertical-align:top;padding-top:8pt}
+  @bottom-right{content:"Page " counter(page) " of " counter(pages);font:400 8pt var(--font-mono);color:var(--muted);vertical-align:top;padding-top:8pt}}
+@page cover{margin:0;@top-left{content:none;border:0}@top-right{content:none;border:0}@bottom-left{content:none}@bottom-right{content:none}}
+@page opener{margin:0;@top-left{content:none;border:0}@top-right{content:none;border:0}@bottom-left{content:none}@bottom-right{content:none}}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:400 9.6pt/1.58 var(--font-body);color:var(--ink);font-variant-numeric:lining-nums}
+.meta{height:0;overflow:hidden}
+.m-title{string-set:doctitle content(text)}
+.m-version{string-set:version content(text)}
+.kicker{font:500 9pt var(--font-mono);letter-spacing:2px;text-transform:uppercase}
+
+/* ---------- cover */
+.cover{page:cover;position:relative;width:794px;height:1123px;overflow:hidden;background:var(--ink);color:#fff;break-after:page}
+.cover svg.dots{position:absolute;left:0;top:0}.cover svg.dots circle{fill:var(--dots);fill-opacity:.35}
+.cover .cover-art{position:absolute;left:0;top:0}
+.cover .devices{position:absolute}
+.cover .dev{position:absolute;  filter:drop-shadow(-6px 4px 8px rgba(0,0,10,.55)) drop-shadow(0 18px 22px rgba(0,0,10,.5))}
+.cover .dev img{display:block;width:100%}
+.cover .dev.gloss{position:absolute}
+.cover .dev.gloss::after{content:"";position:absolute;inset:0;pointer-events:none;
+  -webkit-mask-image:var(--mask);mask-image:var(--mask);-webkit-mask-size:100% 100%;mask-size:100% 100%;
+  background:linear-gradient(115deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 26%,rgba(255,255,255,0) 27%,rgba(255,255,255,0) 100%),
+             linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 40%)}
+.cover-top{position:absolute;left:64px;top:64px;display:flex;align-items:center;gap:14px}
+.cover-icon{width:52px;height:52px;border-radius:12px}
+.cover .kicker{color:var(--accent-light);font-size:9pt}
+.cover-title{position:absolute;left:64px;top:190px;width:680px}
+.brand{font:700 150px/.9 var(--font-display);letter-spacing:-6px}.brand .a{color:var(--accent-light)}
+.subline{display:flex;align-items:center;gap:14px;margin-top:34px}
+.subline i{display:block;width:44px;height:6px;border-radius:3px;background:var(--highlight);flex:none}
+.subline span{font:500 26px var(--font-display);color:var(--on-dark)}
+.cover-title p{width:470px;margin:22px 0 0;font:400 15px/1.6 var(--font-body);color:var(--on-dark-muted)}
+.chips{position:absolute;left:64px;top:1004px;display:flex;gap:10px}
+.chips span{font:400 11px var(--font-mono);padding:6px 12px;border-radius:99px;border:1px solid #4C4E85;color:var(--on-dark)}
+.cover-build{position:absolute;right:64px;top:1004px;text-align:right;font:400 11px/1.7 var(--font-mono);color:var(--on-dark-muted)}
+
+/* ---------- contents */
+.toc-page{}
+.toc-page .kicker{color:var(--accent-text)}
+.toc-page ul{list-style:none;margin:0;padding:0}
+.toc-page > ul > li{margin-top:9px;break-inside:avoid}
+.toc-page > ul > li > a{font:700 11pt var(--font-display)}
+.toc-page li ul{margin:2px 0 0 26px}
+.toc-page li li{margin:0;font-size:9pt;line-height:1.55}
+.toc-page a{color:var(--ink);text-decoration:none}
+.toc-page a{display:flex;align-items:baseline;gap:0}
+.toc-page a::after{content:target-counter(attr(href), page);margin-left:auto;font:400 8.5pt var(--font-mono);color:var(--muted)}
+.toc-page li li a{border-bottom:1px dotted var(--line)}
+.toc-page .hsn{display:inline-block;min-width:2.3em;color:var(--accent-text);font-family:var(--font-mono);font-weight:500;font-size:.85em}
+.toc-page > ul > li > a .hsn{min-width:1.9em}
+nav.toc-page::before{content:"Contents";display:block;font:700 34pt/1.05 var(--font-display);letter-spacing:-1px;margin:6px 0 14px;order:2}
+.toc-page .kicker{display:none}
+
+/* ---------- chapters */
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);break-after:avoid;text-wrap:balance}
+h1.chapter-head{font:700 30pt/1.08 var(--font-display);letter-spacing:-1px;margin:0 0 18pt;padding-top:10pt;border-top:6px solid var(--accent)}
+h1 .hsn{color:var(--accent-text);margin-right:.1em}
+h2{font:700 16pt/1.2 var(--font-display);letter-spacing:-.3px;margin:22pt 0 7pt}
+h3{font:700 12pt/1.25 var(--font-display);margin:15pt 0 5pt}
+h2 .hsn,h3 .hsn{color:var(--accent-text);font-family:var(--font-mono);font-weight:500;font-size:.78em;margin-right:.3em}
+h1{string-set:chapter content(text)}
+p{margin:0 0 8pt;orphans:3;widows:3;text-wrap:pretty}
+a{color:var(--accent-text);text-decoration:none}
+ul,ol{margin:0 0 9pt;padding-left:1.35em}li{margin:0 0 3pt}
+li::marker{color:var(--accent-text)}
+strong{font-weight:600}
+code{font:500 .86em var(--font-mono);background:var(--soft);border-radius:4px;padding:.5pt 3.5pt;overflow-wrap:anywhere}
+.page-break{break-after:page;height:0}
+
+/* ---------- opener (a chapter with several sections) */
+.opener{page:opener;position:relative;box-sizing:border-box;padding:470px 64px 0;width:794px;height:1123px;overflow:hidden;background:var(--deep);color:#fff;break-before:page;break-after:page}
+.opener-num{position:absolute;left:34px;top:30px;font:700 470px/1 var(--font-display);letter-spacing:-18px;color:transparent;-webkit-text-stroke:2px var(--accent);white-space:nowrap}
+.opener h1{margin:0;font:700 62px/1.02 var(--font-display);letter-spacing:-2px;color:#fff}
+.opener h1 .hsn{display:none}
+.opener h1::before{content:"CHAPTER " attr(data-n);display:none}
+
+.opener-lead{margin:26px 0 0;max-width:610px;font:400 17px/1.55 var(--font-body);color:#D3D3EA}
+.opener-lead p{margin:0;font-size:17px}
+.opener-list{margin:34px 0 0;padding:0;list-style:none;columns:2;column-gap:48px}
+.opener-list li{margin:0;break-inside:avoid;border-top:1px solid #2F3170}
+.opener-list a{display:flex;gap:14px;align-items:baseline;padding:10px 0;font:400 14px var(--font-body);color:var(--on-dark)}
+.opener-list .n{font:500 12px var(--font-mono);color:var(--highlight);min-width:36px}
+.opener-list a::after{content:target-counter(attr(href), page);margin-left:auto;font:400 12px var(--font-mono);color:var(--on-dark-muted)}
+
+/* ---------- figures */
+figure{margin:12pt auto;text-align:center;break-inside:avoid}
+figure img{display:block;max-width:100%;max-height:205mm;margin:0 auto;border-radius:9px;border:1px solid var(--line)}
+figure.plain img{border-radius:6px}
+figcaption{margin-top:6pt;font:400 8pt var(--font-mono);color:var(--muted);counter-increment:fig}
+figcaption::before{content:"Figure " counter(fig) " · ";color:var(--accent-text)}
+body{counter-reset:fig}
+
+/* ---------- tables */
+table{border-collapse:collapse;width:100%;margin:8pt 0 12pt;font-size:8.8pt;line-height:1.45}
+thead th{font:500 7.6pt var(--font-mono);letter-spacing:1px;text-transform:uppercase;color:var(--muted);text-align:left;padding:0 8px 6px 0;border-bottom:1.4px solid var(--ink)}
+td{padding:7px 8px 7px 0;border-top:1px solid var(--line);vertical-align:top}
+tr{break-inside:avoid}
+td:first-child code{color:var(--accent-text);background:none;padding:0}
+
+/* ---------- code */
+pre,div.sourceCode{margin:8pt 0 11pt;border-radius:10px;background:var(--ink)!important;color:var(--on-dark)!important}
+div.sourceCode{padding:0}
+pre{padding:11px 14px;font:400 7.7pt/1.6 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}
+pre code{background:none;padding:0;font:inherit;color:inherit}
+div.sourceCode pre{margin:0;background:none!important}
+
+/* ---------- notes and warnings */
+.callout{position:relative;margin:11pt 0;padding:12px 16px 4px 54px;border-radius:12px;background:var(--soft);break-inside:avoid}
+.callout::before{content:"i";position:absolute;left:16px;top:12px;width:26px;height:26px;border-radius:13px;background:var(--highlight);color:var(--ink);font:700 14px/26px var(--font-display);text-align:center}
+.callout.warn{background:var(--ink);color:var(--on-dark)}
+.callout.warn::before{content:"!"}
+.callout.warn strong{color:#fff}.callout.warn a,.callout.warn code{color:var(--highlight)}.callout.warn code{background:#1d2040}
+
+/* PlcDock cover: console window and display of a PLC, with soft shadows */
+.cover .dev.win{background:#fff;border-radius:10px;overflow:hidden}
+.cover .dev.win .bar{height:20px;background:#E8EDF6;display:flex;gap:6px;align-items:center;padding:0 10px}
+.cover .dev.win .bar i{width:8px;height:8px;border-radius:50%;background:#B9C4D8}
+.cover .dev.lcdwin{background:#fff;border-radius:10px;overflow:hidden;border:3px solid #FFB81C}
+
+/* code inside the dark opener page: no light chip, the text stays readable */
+.opener code{background:rgba(255,255,255,.12);color:var(--highlight);padding:.5pt 3.5pt}
+.opener h1 code{background:none;padding:0;color:var(--accent-light);font-weight:600;font-size:.9em;letter-spacing:-1px}
+
+/* the third-party components at the end: small type, long package names may break */
+.licenses{font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}

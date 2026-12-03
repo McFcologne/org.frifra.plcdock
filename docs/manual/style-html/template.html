@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="$lang$">
+<head>
+<meta charset="utf-8">
+<base href="$base$">
+<title>$pagetitle$</title>
+<link rel="stylesheet" href="$styledir$/theme.css">
+<style>
+$highlighting-css$
+</style>
+<link rel="stylesheet" href="$styledir$/manual.css">
+</head>
+<body>
+<section class="cover">
+<div class="meta"><span class="m-title">$title$</span><span class="m-version">$version$</span></div>
+<svg class="dots" width="794" height="1123" aria-hidden="true"><defs><pattern id="dp" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2"/></pattern></defs><rect width="794" height="1123" fill="url(#dp)"/></svg>
+$cover-art$
+<div class="cover-top"><img class="cover-icon" src="$icon$" alt=""><span class="kicker">$kicker$ · v$version$</span></div>
+<div class="cover-title">
+<div class="brand"><span class="a">$brand-a$</span><span class="b">$brand-b$</span></div>
+<div class="subline"><i></i><span>$subtitle$</span></div>
+<p>$lead$</p>
+</div>
+<div class="chips">$for(chips)$<span>$chips$</span>$endfor$</div>
+<div class="cover-build">Version $version$<br>Build $build$</div>
+</section>
+<nav class="toc-page">
+<div class="kicker">CONTENTS</div>
+$toc-html$
+</nav>
+<main>
+$body$
+</main>
+</body>
+</html>
