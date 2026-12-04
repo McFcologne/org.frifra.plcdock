@@ -59,7 +59,7 @@ Run it only in a protected network. For access from outside, put a reverse proxy
 ## More
 
 - Source, issues and releases: <https://github.com/McFcologne/org.frifra.plcdock>
-- License: MIT
+- License: Apache-2.0
 
 PlcDock is an independent hobby project, provided as is without warranty. Writing to a PLC can start or stop machines:
 test against a dummy adapter first. Eaton, Moeller and EASY are trademarks of their owners and are named only to state

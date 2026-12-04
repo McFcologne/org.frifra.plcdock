@@ -18,7 +18,8 @@ info:
   contact:
     name: Michael Fritzsche
   license:
-    name: Copyright 2009-2026 Michael Fritzsche
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
 
 servers:
   - url: http://localhost:8083/api/v1

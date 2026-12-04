@@ -1,7 +1,7 @@
 # Contributing
 
 By submitting a contribution, you confirm that you are entitled to contribute
-it under the repository's MIT License and that it does not contain proprietary
+it under the repository's Apache License 2.0 and that it does not contain proprietary
 code, binary material, screenshots, manuals, customer data, credentials, or
 personal data.
 

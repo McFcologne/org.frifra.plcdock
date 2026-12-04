@@ -104,7 +104,7 @@ jobs:
           docker buildx build --platform "linux/${{ matrix.arch }}" --build-context git=.git \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.description=PlcDock: gateway, viewer and live monitor for Eaton/Moeller EASY controllers" \
-            --label "org.opencontainers.image.licenses=MIT" --label "org.opencontainers.image.version=$v" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" --label "org.opencontainers.image.version=$v" \
             --provenance=false --sbom=false \
             -t "$image:$v-${{ matrix.arch }}" --push .
 
@@ -140,7 +140,7 @@ jobs:
           docker buildx imagetools create "$@" \
             --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --annotation "index:org.opencontainers.image.description=PlcDock: gateway, viewer and live monitor for Eaton/Moeller EASY controllers" \
-            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
             "$image:$v-amd64" "$image:$v-arm64"
       - name: Docker Hub description from docs/DOCKERHUB.md
         # Needs a token with Read, Write, Delete; a failure only warns, the images are published already.
