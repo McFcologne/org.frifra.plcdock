@@ -20,7 +20,7 @@ RUN mvn -B -DskipTests package
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS node-native
 
 # Whether the sources differ from the commit: the build context (without what .dockerignore leaves out) against the "git" context.
-FROM --platform=$BUILDPLATFORM alpine:3.22 AS buildstate
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS buildstate
 RUN apk add --no-cache git
 RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
     { GIT_DIR=/repo.git GIT_WORK_TREE=/w git -c safe.directory='*' -c core.fileMode=false diff --quiet HEAD -- . 2>/dev/null || echo snapshot; } > /state
@@ -65,7 +65,7 @@ RUN --mount=type=bind,from=git,target=/repo.git mkdir -p /out \
     && DOCS_STATE="$(cat /state)" LICENSE_INVENTORY=/legal/components.json DOCS_PDF=/out/plcdock-manual.pdf sh scripts/docs.sh \
     && cp -r docs/manual/images /out/images
 
-FROM alpine:3.22 AS manual-skip
+FROM alpine:3.24 AS manual-skip
 RUN mkdir /out
 
 FROM manual-${MANUAL} AS manual
