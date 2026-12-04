@@ -4,7 +4,7 @@ PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY con
 
 ## Disclaimer
 
-**Use at your own risk.** PlcDock is free open-source software (MIT License), provided "as is", without warranty of any kind, express or implied, including fitness for a particular purpose. To the fullest extent permitted by applicable law, the authors and contributors are not liable for any damage arising from installing, operating or being unable to operate PlcDock, in particular:
+**Use at your own risk.** PlcDock is free open-source software (Apache License 2.0), provided "as is", without warranty of any kind, express or implied, including fitness for a particular purpose. To the fullest extent permitted by applicable law, the authors and contributors are not liable for any damage arising from installing, operating or being unable to operate PlcDock, in particular:
 
 - **Writing to a PLC.** Writes reach the real controller. They can switch outputs, start or stop machines and change markers, the clock and the behaviour of the program, and a wrong write can cause damage or injury. This applies to everything PlcDock sends itself (keys, markers, the clock, calls of the REST API and of `easy.cmd`) and to the commands of third-party programs that it passes on unchanged, such as the original easySoft or programs that use the vendor DLL in forwarding mode. PlcDock is made to control real PLCs, for example the lights at home. Try a new command on the mock or on a bench controller first, use it on a production plant only if you are sure what you are doing, and only write to a PLC that you may operate.
 - **Device behaviour.** The protocol was worked out from recordings of the real traffic of the vendor software, from extensive tests with many logged protocol runs and from the available documentation, to understand how the devices answer. That understanding is still incomplete and has blind spots. Devices and firmware versions can behave differently, and values shown may be wrong, delayed or missing. Not every device type was tested on real hardware; the pictures of this manual come from simulated PLCs. PlcDock is not a safety function and must not be used for safety-relevant or emergency functions.
@@ -591,7 +591,7 @@ After a change to a page, update the demo data in `tools/docs/screenshots.mjs` i
 
 ## License
 
-PlcDock is licensed under the **MIT License**. You may use, copy, change and pass on the software, also commercially, as long as you keep the copyright and permission notice. The full text is in `LICENSE` in the repository. The software comes without any warranty.
+PlcDock is licensed under the **Apache License 2.0**. You may use, copy, change and pass on the software, also commercially, as long as you keep the license, the copyright and the `NOTICE` file and mark changes. The license also grants a patent license for the contributions. The full text is in `LICENSE` in the repository. The software comes without any warranty (sections 7 and 8 of the license).
 
 Third-party components keep their own licenses. This manual ends with the complete list of the components of its build, grouped by license; the license page of PlcDock (**Third-party notices** in the footer) also holds every license text. The most important ones:
 

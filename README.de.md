@@ -121,4 +121,4 @@ Die Konsole ist danach unter `http://localhost:8083/` erreichbar. Ohne Docker, z
 
 ## Lizenz
 
-PlcDock steht unter der [MIT-Lizenz](LICENSE). Fremdkomponenten behalten ihre Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+PlcDock steht unter der [Apache-Lizenz 2.0](LICENSE), siehe auch [NOTICE](NOTICE). Fremdkomponenten behalten ihre Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

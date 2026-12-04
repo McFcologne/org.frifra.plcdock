@@ -120,5 +120,5 @@ The console is then at `http://localhost:8083/`. Running without Docker, the fol
 
 ## License
 
-PlcDock is licensed under the [MIT License](LICENSE). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+PlcDock is licensed under the [Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 # org.frifra.plcdock
