@@ -4,7 +4,7 @@
   "description": "Takes the pictures of the user manual (docs/manual) from a demo server and makes the API reference from the Swagger file; see scripts/docs.sh.",
   "devDependencies": {
     "pagedjs": "^0.4.3",
-    "playwright": "1.59.1",
-    "yaml": "2.8.1"
+    "playwright": "1.65.2",
+    "yaml": "2.9.1"
   }
 }
