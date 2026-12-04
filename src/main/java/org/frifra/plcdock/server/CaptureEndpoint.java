@@ -150,7 +150,7 @@ final class CaptureEndpoint {
     }
 
     /** A list of texts of a settings section or request body (the IP whitelist). */
-    static List<String> textsOf(com.fasterxml.jackson.databind.JsonNode node) {
+    static List<String> textsOf(tools.jackson.databind.JsonNode node) {
         List<String> found = new java.util.ArrayList<>();
         if (node != null && node.isArray()) {
             node.forEach(item -> found.add(item.asText("")));
@@ -163,7 +163,7 @@ final class CaptureEndpoint {
     }
 
     /** The entries of a settings section or request body. */
-    static List<Entry> entriesOf(com.fasterxml.jackson.databind.JsonNode node) {
+    static List<Entry> entriesOf(tools.jackson.databind.JsonNode node) {
         List<Entry> found = new java.util.ArrayList<>();
         if (node != null && node.isArray()) {
             for (var item : node) {

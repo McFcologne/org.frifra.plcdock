@@ -1,6 +1,6 @@
 package org.frifra.plcdock.server;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -36,7 +36,7 @@ final class HttpEndpoints {
     private final MarkerInventory markers;
     private final HealthMonitor health;
     private final ProjectArchive projects;
-    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+    private final tools.jackson.databind.ObjectMapper mapper;
     private final MockBackend mockBackend;
     private final String version;
     /** Live views are polled once on the server and served to every client from the last result. */
@@ -44,7 +44,7 @@ final class HttpEndpoints {
 
     HttpEndpoints(CommandProcessor commands, AdapterRegistry registry, ActivityLog log, AccessControl access,
                   CommandHistory history, SettingsStore settings, MarkerInventory markers, HealthMonitor health,
-                  ProjectArchive projects, com.fasterxml.jackson.databind.ObjectMapper mapper,
+                  ProjectArchive projects, tools.jackson.databind.ObjectMapper mapper,
                   org.springframework.beans.factory.ObjectProvider<MockBackend> mock,
                   org.springframework.beans.factory.ObjectProvider<org.springframework.boot.info.BuildProperties> build) {
         org.springframework.boot.info.BuildProperties info = build.getIfAvailable();
@@ -472,7 +472,7 @@ final class HttpEndpoints {
         }
         try {
             Map<String, String> names = new LinkedHashMap<>();
-            body.path("names").fields().forEachRemaining(e -> names.put(e.getKey(), e.getValue().asText("")));
+            body.path("names").properties().forEach(e -> names.put(e.getKey(), e.getValue().asText("")));
             MarkerInventory.Inventory inventory = markers.save(adapter.folderName(), names, body.get("devices"),
                     body.get("comments"), body.get("stations"), body.get("actions"),
                     body.get("derivedActions"));
@@ -786,7 +786,7 @@ final class HttpEndpoints {
     }
 
     private static JsonNode node(JsonNode body, String key) {
-        return body == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : body.path(key);
+        return body == null ? tools.jackson.databind.node.MissingNode.getInstance() : body.path(key);
     }
 
     private static String integer(JsonNode body, String key) {

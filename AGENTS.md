@@ -6,7 +6,7 @@ This guide is for developers and coding agents working on PlcDock. It describes 
 
 ## Project layout and working rules
 
-PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY PLCs (easy800 family) behind a serial TCP adapter. Spring Boot 3.5, Java 21. One instance serves several PLCs; each PLC lives below its own folder (`/<folder>/api/v1`, `/<folder>/easy.cmd`), the default PLC below `/`.
+PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY PLCs (easy800 family) behind a serial TCP adapter. Spring Boot 4.1, Java 21. One instance serves several PLCs; each PLC lives below its own folder (`/<folder>/api/v1`, `/<folder>/easy.cmd`), the default PLC below `/`.
 
 | Path | Purpose |
 | --- | --- |

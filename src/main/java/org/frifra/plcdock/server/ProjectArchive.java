@@ -1,6 +1,6 @@
 package org.frifra.plcdock.server;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -51,7 +51,7 @@ final class ProjectArchive {
         Map<String, Meta> result = new TreeMap<>();
         JsonNode section = store.section("projectFiles");
         if (section != null) {
-            section.fields().forEachRemaining(e -> result.put(e.getKey(), new Meta(e.getValue().path("name").asText(""),
+            section.properties().forEach(e -> result.put(e.getKey(), new Meta(e.getValue().path("name").asText(""),
                     e.getValue().path("size").asLong(), e.getValue().path("importedAt").asText(""))));
         }
         return result;
@@ -96,7 +96,7 @@ final class ProjectArchive {
     }
 
     /** The simplified circuit model that the console derived from the project (see {@link MockModel}); the file is {"sum":...,"model":{...}}. */
-    synchronized Optional<com.fasterxml.jackson.databind.JsonNode> mirror(String folder, com.fasterxml.jackson.databind.ObjectMapper mapper) throws IOException {
+    synchronized Optional<tools.jackson.databind.JsonNode> mirror(String folder, tools.jackson.databind.ObjectMapper mapper) throws IOException {
         Path file = mirrorPath(folder);
         return Files.isRegularFile(file) ? Optional.of(mapper.readTree(Files.readAllBytes(file))) : Optional.empty();
     }

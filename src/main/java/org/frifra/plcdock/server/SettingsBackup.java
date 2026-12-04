@@ -1,8 +1,8 @@
 package org.frifra.plcdock.server;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
@@ -131,7 +131,7 @@ final class SettingsBackup {
         if (object.isEmpty()) {
             throw new IllegalArgumentException("The settings are empty");
         }
-        object.fieldNames().forEachRemaining(name -> {
+        object.propertyNames().forEach(name -> {
             if (!SECTIONS.contains(name)) {
                 throw new IllegalArgumentException("Unknown section \"" + name + "\"");
             }
@@ -151,7 +151,7 @@ final class SettingsBackup {
         }
         for (String name : List.of("markers", "markerDevices", "e60Comments", "netStations", "influx", "markerActions", "projectFiles")) {
             JsonNode section = object.get(name);
-            if (section != null && !section.isContainerNode() && !section.isNull()) {
+            if (section != null && !section.isContainer() && !section.isNull()) {
                 throw new IllegalArgumentException("Section " + name + " has the wrong type");
             }
         }

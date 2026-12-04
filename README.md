@@ -32,7 +32,7 @@ connects to the PLC through a serial TCP adapter such as the EXSYS EX-6030 and o
 of `easy.cmd`, a REST API with an OpenAPI description, a web console and a settings page. Besides operating the
 controller, the console opens easySoft project files (`.e60`), draws their circuit diagrams and can show the live
 state of the contacts and coils of a connected PLC. One server can operate several PLCs side by side, each under its
-own path. It is built with Spring Boot 3 and Java 21 and has no vendor software at runtime.
+own path. It is built with Spring Boot 4 and Java 21 and has no vendor software at runtime.
 
 ### Features
 

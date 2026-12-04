@@ -1,7 +1,7 @@
 package org.frifra.plcdock.server;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -39,7 +39,7 @@ final class CommandHistory {
                     }
                 }
                 entries = List.copyOf(loaded);
-            } catch (IOException | RuntimeException ignored) {
+            } catch (RuntimeException ignored) {
                 // An unreadable history does not prevent startup.
             }
         }
