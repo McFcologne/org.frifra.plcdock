@@ -26,6 +26,10 @@ does not relicense any third-party work.
 | MFD display pixel font (8x16, codes 0-255) | `src/main/resources/static/data/mfd-font-8x16.json`, `static/fonts/mfd-lcd.*` | PlcDock's own work (Apache-2.0) | Glyph pixels measured from screenshots of a controller display; the display font of the device hardware is a plain pixel font. Rebuilt by `tools/font-from-screens.py` and `tools/font-to-ttf.py` |
 | EASY 8xx display dot font (5x7 glyph, rectangular dots, 6-dot cell) | `src/main/resources/static/data/easy8xx-font.json` | PlcDock's own work (Apache-2.0) | 12 glyphs (`a e i m r 0 1 2 3 6 : -`) read from full-size photos of a real EASY 819; 16 glyphs (`. = @ N W Y [ \ ] b d f h n t w`) chosen by the maintainer by comparing candidates with the real device; all others follow the common 5x7 dot-matrix convention and were compared by eye with photos of real devices, so they are assumptions. Rebuilt by `tools/easy8xx-font.py` |
 
+The optional probe (`probe.ps1`) calls Eaton's `EASY_COM.dll`. The DLL is **not** part of this repository or of any
+release or image. A user downloads it from Eaton (`plcdock.probe-dll-url`) and uses it under Eaton's own license conditions
+("License conditions", `AM_EASY_COM_G.pdf`). Eaton's header files and manuals are not included either.
+
 Every release carries a CycloneDX SBOM of the Maven runtime dependencies (`plcdock-<version>.sbom.cdx.json`); the
 front-end libraries and fonts above are not Maven dependencies and are listed only here.
 
