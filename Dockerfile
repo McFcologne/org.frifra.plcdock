@@ -6,7 +6,7 @@ FROM scratch AS git
 
 # Build: mvn package inside the image; the runtime is a plain JRE running as an unprivileged user.
 # The jar does not depend on the target platform: built natively, also when building for another one.
-FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /build
 COPY pom.xml README.md README.de.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md TRADEMARKS.md AGENTS.md Dockerfile compose.yaml ./
 COPY tools/e60dump.py tools/wire-proxy.cjs ./tools/
