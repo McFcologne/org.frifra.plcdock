@@ -154,7 +154,7 @@ jobs:
             | curl -fsS -H 'Content-Type: application/json' -d @- https://hub.docker.com/v2/users/login | jq -r .token) \
             || { echo "::warning::Docker Hub sign-in for the description failed"; exit 0; }
           jq -n --rawfile full docs/DOCKERHUB.md \
-            --arg short "Self-hosted gateway, viewer and live monitor for Eaton/Moeller EASY PLCs over a serial-over-TCP adapter" \
+            --arg short "Gateway, viewer and live monitor for Eaton/Moeller EASY PLCs over a serial-over-TCP adapter" \
             '{description:$short,full_description:$full}' \
             | curl -fsS -o /dev/null -X PATCH -H "Authorization: Bearer $jwt" -H 'Content-Type: application/json' -d @- \
               "https://hub.docker.com/v2/repositories/$user/plcdock/" \
