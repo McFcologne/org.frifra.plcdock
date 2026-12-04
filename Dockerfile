@@ -30,7 +30,7 @@ RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
 # Node.js (of the target platform) only runs the inventory script and is not part of the image.
 FROM node:22-bookworm-slim AS node
 
-FROM eclipse-temurin:21-jre AS runtime
+FROM eclipse-temurin:24-jre AS runtime
 RUN mkdir -p /app /data && chown -R 8083:8083 /app /data
 COPY --from=node /usr/local/bin/node /tmp/node
 # The fonts of the manual (third-party/fonts): only their licenses are listed by the inventory.
