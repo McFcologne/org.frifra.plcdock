@@ -13,8 +13,8 @@ set -eu
 cd "$(dirname "$0")/.."
 # IDE run configurations start with a short PATH; Docker Desktop installs its CLI here.
 PATH="$PATH:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:$HOME/.docker/bin"
-# Version of the project: the first <version> after the parent block of the pom
-version=$(awk '/<\/parent>/ { parent = 1 } parent && /<version>/ { gsub(/.*<version>|<\/version>.*/, ""); print; exit }' pom.xml)
+# Version from the Git tag (scripts/version.sh): 0.1.0 on a release, 0.1.0-3-g503ce5c three commits later, -dirty with uncommitted changes
+version=$(sh scripts/version.sh)
 mkdir -p target
 for arch in ${*:-amd64 arm64}; do
     case "$arch" in amd64|arm64) ;; *) echo "Unknown platform: $arch (amd64 or arm64)" >&2; exit 1 ;; esac

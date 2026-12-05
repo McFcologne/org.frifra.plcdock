@@ -4,6 +4,13 @@ ARG MANUAL=full
 # workflow): only the commit and its date for the footer of the manual PDF. A plain "docker build" gets this empty stage.
 FROM scratch AS git
 
+# The version comes from the Git tag of the sources (scripts/version.sh); a plain "docker build" has no "git" context and
+# builds 0.0.0-SNAPSHOT.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS version
+RUN apk add --no-cache git
+RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
+    GIT_DIR=/repo.git GIT_WORK_TREE=/w sh /w/scripts/version.sh > /version && cat /version
+
 # Build: mvn package inside the image; the runtime is a plain JRE running as an unprivileged user.
 # The jar does not depend on the target platform: built natively, also when building for another one.
 FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27 AS build
@@ -15,7 +22,8 @@ COPY docs/manual ./docs/manual
 COPY docs/reference ./docs/reference
 RUN mvn -B dependency:go-offline
 COPY src ./src
-RUN mvn -B -DskipTests package
+COPY --from=version /version /version
+RUN mvn -B -DskipTests package -Drevision="$(cat /version)"
 
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS node-native
 
@@ -64,7 +72,7 @@ RUN --mount=type=bind,from=git,target=/repo.git mkdir -p /out \
     && if git --git-dir=/repo.git rev-parse -q --verify HEAD >/dev/null; then \
       export DOCS_COMMIT=$(git --git-dir=/repo.git rev-parse HEAD) DOCS_STAMP=$(git --git-dir=/repo.git show -s --format=%ct HEAD); \
     fi \
-    && DOCS_STATE="$(cat /state)" LICENSE_INVENTORY=/legal/components.json DOCS_PDF=/out/plcdock-manual.pdf sh scripts/docs.sh \
+    && PLCDOCK_VERSION="$(cat /version)" DOCS_STATE="$(cat /state)" LICENSE_INVENTORY=/legal/components.json DOCS_PDF=/out/plcdock-manual.pdf sh scripts/docs.sh \
     && cp -r docs/manual/images /out/images
 
 FROM alpine:3.24 AS manual-skip
@@ -80,7 +88,7 @@ COPY --from=manual /out/ /
 # jar is packaged again; without a manual (MANUAL=skip) the first jar stays.
 FROM build AS package
 COPY --from=manual /out/ ./docs/manual/
-RUN if [ -f docs/manual/plcdock-manual.pdf ]; then mvn -B -DskipTests package; fi \
+RUN if [ -f docs/manual/plcdock-manual.pdf ]; then mvn -B -DskipTests package -Drevision="$(cat /version)"; fi \
     && cp target/plcdock-*.jar /plcdock.jar
 
 FROM runtime

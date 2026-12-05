@@ -18,7 +18,7 @@ trap cleanup EXIT INT TERM
 
 jar=$(ls target/plcdock-*.jar 2>/dev/null | grep -v original | head -1 || true)
 if [ -z "$jar" ]; then
-    mvn -B -q -DskipTests package
+    mvn -B -q -DskipTests package -Drevision="${PLCDOCK_VERSION:-$(sh scripts/version.sh)}"
     jar=$(ls target/plcdock-*.jar | grep -v original | head -1)
 fi
 

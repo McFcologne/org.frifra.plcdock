@@ -19,6 +19,7 @@ PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY PLC
 | `tools/` | `e60dump.py` (dump an E60 file), `wire-proxy.cjs` (capture proxy), `plc-simulator.cjs`, `analyze-capture.cjs`, `dll-harness.py` |
 | `Dockerfile`, `compose.yaml`, `compose.synology.yaml`, `.env.example` | Container operation |
 | `scripts/image.sh` | Builds the image for amd64/arm64 and saves it as a file (`target/plcdock-<version>-<arch>.tar`) |
+| `scripts/version.sh` | Version from the Git tag (`0.1.0`, `0.1.0-3-g503ce5c` three commits later, `-dirty` with uncommitted changes); the pom takes it as `-Drevision`, the image build and the footer show it |
 | `docs/development/` | `RELEASING.md` (releases, Docker registries (ghcr.io, Docker Hub), secrets and the repository settings the workflows rely on) and `TESTPLAN-LIVE-CAPTURE.md` (live capture test plan) |
 | `SECURITY.md`, `CONTRIBUTING.md`, `THIRD_PARTY_NOTICES.md`, `TRADEMARKS.md` | Policies and notices |
 
