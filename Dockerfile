@@ -17,7 +17,7 @@ RUN mvn -B dependency:go-offline
 COPY src ./src
 RUN mvn -B -DskipTests package
 
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS node-native
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS node-native
 
 # Whether the sources differ from the commit: the build context (without what .dockerignore leaves out) against the "git" context.
 FROM --platform=$BUILDPLATFORM alpine:3.24 AS buildstate
@@ -28,10 +28,12 @@ RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
 # The runtime layer without the application: the inventory of everything installed in it (/app/legal/components.json,
 # shown on the licenses page) is made here. Node.js only runs the inventory script and is not part of the image.
 # Node.js (of the target platform) only runs the inventory script and is not part of the image.
-FROM node:22-bookworm-slim AS node
+FROM node:26-bookworm-slim AS node
 
 FROM eclipse-temurin:27-jre AS runtime
 RUN mkdir -p /app /data && chown -R 8083:8083 /app /data
+# Node 26 needs libatomic.so.1, which the Temurin image does not ship; the package stays in the image and the inventory lists it.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /tmp/node
 # The fonts of the manual (third-party/fonts): only their licenses are listed by the inventory.
 COPY third-party/fonts /app/fonts
@@ -43,7 +45,7 @@ RUN /tmp/node /tmp/license-inventory.mjs && rm /tmp/node /tmp/license-inventory.
 # in the working tree. Built natively, also for another platform.
 FROM build AS manual-full
 # The manual is made in the HTML design (docs/manual/style-html, fonts in third-party/fonts): pandoc 3 makes HTML, Chromium prints it.
-RUN apt-get update && apt-get install -y --no-install-recommends git curl pandoc fonts-dejavu-core \
+RUN apt-get update && apt-get install -y --no-install-recommends git curl pandoc fonts-dejavu-core libatomic1 \
     && rm -rf /var/lib/apt/lists/* && git config --global safe.directory '*'
 COPY --from=node-native /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-native /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm

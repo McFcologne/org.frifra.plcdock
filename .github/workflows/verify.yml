@@ -22,7 +22,7 @@ jobs:
           cache: maven
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - name: Server and browser tests
