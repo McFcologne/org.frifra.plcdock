@@ -8,6 +8,29 @@
 #                                                        the Docker build does this itself)
 set -eu
 cd "$(dirname "$0")/.."
+# The documentation task may be run directly or through IntelliJ's Shell configuration. On macOS,
+# use the project's installed Java 27 even when IntelliJ supplies another JAVA_HOME; this only
+# locates the JDK and does not alter any system setting.
+if [ -x /usr/libexec/java_home ]; then
+    java27=$(/usr/libexec/java_home -v 27 2>/dev/null || true)
+    [ -z "$java27" ] || JAVA_HOME=$java27
+fi
+[ -z "${JAVA_HOME:-}" ] || export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"
+# IntelliJ bundles Maven but does not add it to shell-run configuration PATHs.
+command -v mvn >/dev/null 2>&1 || for d in /opt/homebrew/bin /usr/local/bin /usr/local/opt/maven/bin "$HOME/.sdkman/candidates/maven/current/bin" \
+    "/Applications/IntelliJ IDEA.app/Contents/plugins/maven-plugin/lib/maven3/bin"; do
+    [ -x "$d/mvn" ] && PATH="$d:$PATH" && break
+done
+if [ -n "${DOCS_VERSION:-}" ]; then
+    version=$DOCS_VERSION
+elif [ -n "${PLCDOCK_VERSION:-}" ]; then
+    version=$PLCDOCK_VERSION
+else
+    # The project's version script is the source of truth. Commit distance and hash are useful for
+    # development artifacts but would make committed documentation pictures non-reproducible.
+    version=$(sh scripts/version.sh | sed -E 's/-[0-9]+-g[0-9a-f]+//')
+fi
+printf 'Documentation version: %s\n' "$version"
 PORT=18083
 export BASE="http://127.0.0.1:$PORT" OUT="docs/manual/images" USER_NAME=admin PASSWORD=demo-password
 mkdir -p "$OUT"
@@ -16,11 +39,11 @@ pids=""
 cleanup() { for p in $pids; do kill "$p" 2>/dev/null || true; done; rm -rf "$work"; }
 trap cleanup EXIT INT TERM
 
-jar=$(ls target/plcdock-*.jar 2>/dev/null | grep -v original | head -1 || true)
-if [ -z "$jar" ]; then
-    mvn -B -q -DskipTests package -Drevision="${PLCDOCK_VERSION:-$(sh scripts/version.sh)}"
-    jar=$(ls target/plcdock-*.jar | grep -v original | head -1)
-fi
+# Rebuild for the documentation version: an older local JAR would otherwise put its stale version
+# into the footer even when the images are freshly generated. Use a private build directory so a
+# running local PlcDock process can keep target/plcdock-server.jar open on macOS.
+mvn -B -q -DskipTests package -Drevision="$version" -Dplcdock.buildName=plcdock-docs
+jar=target/plcdock-docs.jar
 
 if [ -z "${CHROME:-}" ]; then
     for c in google-chrome chromium chromium-browser "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do

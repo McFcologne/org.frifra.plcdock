@@ -21,6 +21,8 @@
         <java.version>27</java.version>
         <!-- The version comes from the Git tag (scripts/version.sh, -Drevision=...); untagged builds stay a snapshot. -->
         <revision>0.0.0-SNAPSHOT</revision>
+        <!-- The documentation runner builds a parallel JAR, so it never replaces one used by a local server. -->
+        <plcdock.buildName>plcdock-server</plcdock.buildName>
     </properties>
     <dependencies>
         <dependency>
@@ -38,7 +40,7 @@
         </dependency>
     </dependencies>
     <build>
-        <finalName>plcdock-server</finalName>
+        <finalName>${plcdock.buildName}</finalName>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

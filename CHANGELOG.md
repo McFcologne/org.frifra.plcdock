@@ -10,6 +10,7 @@ A maintenance release: the platform is up to date and the code is hardened, ther
 - Security hardening: all findings of the CodeQL code scanning are resolved. Byte values in the EASY frames are range-checked, project and log files are only read from their own directories, the 404 response of `easy.cmd` no longer repeats the folder name, and `easy.cmd` responses are sent with `nosniff`.
 - Dependency updates (Maven, npm, Alpine 3.24), kept current by Dependabot.
 - The Docker Hub short description fits the 100-character limit.
+- Documentation refresh: the manual screenshots were regenerated from the simulated PLC demo.
 
 ## 0.1.0
 
