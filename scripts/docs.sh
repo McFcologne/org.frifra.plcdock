@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rebuilds the pictures of the user manual (the Docker build does this itself, see the Dockerfile; this script is for local work) (docs/manual/images) from a demo server in mock mode with four simulated PLCs (easy800, MFD, easy700, easy400) and the
 # synthetic example project of examples/e60. No private data is involved: the demo has its own temporary
-# configuration directory. Needs Java 21, Maven, Node 20+ and a Chrome or Chromium (set CHROME to its path if it
+# configuration directory. Needs Java 27, Maven, Node 20+ and a Chrome or Chromium (set CHROME to its path if it
 # is not found).
 #   scripts/docs.sh
 #   DOCS_PDF=target/plcdock-manual.pdf scripts/docs.sh   also makes the PDF (scripts/manual-pdf.sh: pandoc 3 and Chromium, HTML design;

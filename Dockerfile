@@ -6,7 +6,7 @@ FROM scratch AS git
 
 # Build: mvn package inside the image; the runtime is a plain JRE running as an unprivileged user.
 # The jar does not depend on the target platform: built natively, also when building for another one.
-FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /build
 COPY pom.xml README.md README.de.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md TRADEMARKS.md AGENTS.md Dockerfile compose.yaml ./
 COPY tools/e60dump.py tools/wire-proxy.cjs ./tools/
@@ -30,7 +30,7 @@ RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
 # Node.js (of the target platform) only runs the inventory script and is not part of the image.
 FROM node:22-bookworm-slim AS node
 
-FROM eclipse-temurin:21-jre AS runtime
+FROM eclipse-temurin:27-jre AS runtime
 RUN mkdir -p /app /data && chown -R 8083:8083 /app /data
 COPY --from=node /usr/local/bin/node /tmp/node
 # The fonts of the manual (third-party/fonts): only their licenses are listed by the inventory.
