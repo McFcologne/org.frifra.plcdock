@@ -7,7 +7,7 @@ does not relicense any third-party work.
 
 | Material | Location | License | Source / required notice |
 | --- | --- | --- | --- |
-| Spring Boot 4.1.2, Spring Framework 7.0.10, Spring Security 7.1.2 | Maven runtime dependency | Apache-2.0 | [Spring Boot](https://github.com/spring-projects/spring-boot/blob/main/LICENSE.txt) |
+| Spring Boot 4.2.0, Spring Framework 7.1.0, Spring Security 7.2.0 | Maven runtime dependency | Apache-2.0 | [Spring Boot](https://github.com/spring-projects/spring-boot/blob/main/LICENSE.txt) |
 | Apache Tomcat Embed 10.1.55 (core, el, websocket) | Maven runtime dependency | Apache-2.0 | [Apache Tomcat](https://www.apache.org/licenses/LICENSE-2.0) |
 | Jackson 3.1.x (annotations 2.21) | Maven runtime dependency | Apache-2.0 | [FasterXML/Jackson](https://github.com/FasterXML/jackson/blob/2.x/LICENSE) |
 | Micrometer 1.15.12 (commons, observation) | Maven runtime dependency | Apache-2.0 | [Micrometer](https://github.com/micrometer-metrics/micrometer/blob/main/LICENSE) |
