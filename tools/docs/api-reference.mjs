@@ -72,7 +72,7 @@ function sample(schema) {
   }
 }
 
-const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const cell = text => String(text ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 // Pretty JSON where an object or array of plain values stays on one line when it is short.
 function pretty(value, level = 0) {
   const pad = '  '.repeat(level);

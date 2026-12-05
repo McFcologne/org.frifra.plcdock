@@ -101,7 +101,7 @@ final class HealthEndpoints {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN)
-                .header("Content-Disposition", "attachment; filename=\"" + name + "\"")
+                .header("Content-Disposition", "attachment; filename=\"" + file.getFileName() + "\"")
                 .body(new org.springframework.core.io.FileSystemResource(file));
     }
 

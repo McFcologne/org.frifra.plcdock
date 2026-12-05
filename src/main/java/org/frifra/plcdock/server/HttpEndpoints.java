@@ -230,7 +230,7 @@ final class HttpEndpoints {
         AdapterSession adapter = registry.find(folder);
         if (adapter == null) {
             return ResponseEntity.status(404).contentType(new MediaType("text", "plain", StandardCharsets.UTF_8))
-                    .body("ERROR Unknown folder: " + folder + "\r\n");
+                    .body("ERROR Unknown folder\r\n");
         }
         String decoded = query == null ? "" : URLDecoder.decode(
                 query.replace("+", "%2B"), StandardCharsets.UTF_8).trim();
@@ -238,6 +238,7 @@ final class HttpEndpoints {
                 .filter(part -> !part.isEmpty() && !part.matches("[^ =]{1,19}=.*"))
                 .findFirst().orElse(decoded);
         return ResponseEntity.ok().contentType(new MediaType("text", "plain", StandardCharsets.UTF_8))
+                .header("X-Content-Type-Options", "nosniff")
                 .body(commands.execute(adapter, command, decoded.contains("poll=1")) + "\r\n");
     }
 
