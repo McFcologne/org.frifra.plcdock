@@ -1,6 +1,6 @@
 package org.frifra.plcdock.server;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -32,9 +32,9 @@ final class MarkerInventory {
         Map<String, Map<String, String>> result = new TreeMap<>();
         JsonNode section = store.section("markers");
         if (section != null) {
-            section.fields().forEachRemaining(plc -> {
+            section.properties().forEach(plc -> {
                 Map<String, String> names = new TreeMap<>();
-                plc.getValue().fields().forEachRemaining(n -> names.put(n.getKey(), n.getValue().asText()));
+                plc.getValue().properties().forEach(n -> names.put(n.getKey(), n.getValue().asText()));
                 result.put(plc.getKey(), names);
             });
         }
@@ -49,7 +49,7 @@ final class MarkerInventory {
         Map<String, List<ProjectDevice>> result = new TreeMap<>();
         JsonNode section = store.section("markerDevices");
         if (section != null) {
-            section.fields().forEachRemaining(plc -> result.put(plc.getKey(), decodeDevices(plc.getValue())));
+            section.properties().forEach(plc -> result.put(plc.getKey(), decodeDevices(plc.getValue())));
         }
         return result;
     }
@@ -75,7 +75,7 @@ final class MarkerInventory {
     private Map<String, JsonNode> allComments() {
         Map<String, JsonNode> result = new TreeMap<>();
         JsonNode section = store.section("e60Comments");
-        if (section != null) section.fields().forEachRemaining(plc -> result.put(plc.getKey(), plc.getValue()));
+        if (section != null) section.properties().forEach(plc -> result.put(plc.getKey(), plc.getValue()));
         return result;
     }
 
@@ -97,7 +97,7 @@ final class MarkerInventory {
         Map<String, List<Integer>> result = new TreeMap<>();
         JsonNode section = store.section("netStations");
         if (section != null) {
-            section.fields().forEachRemaining(plc -> result.put(plc.getKey(), decodeStations(plc.getValue())));
+            section.properties().forEach(plc -> result.put(plc.getKey(), decodeStations(plc.getValue())));
         }
         return result;
     }
@@ -163,9 +163,9 @@ final class MarkerInventory {
         Map<String, Map<String, Action>> result = new TreeMap<>();
         JsonNode section = store.section("markerActions");
         if (section != null) {
-            section.fields().forEachRemaining(plc -> {
+            section.properties().forEach(plc -> {
                 Map<String, Action> actions = new TreeMap<>();
-                plc.getValue().fields().forEachRemaining(a -> actions.put(a.getKey(), new Action(
+                plc.getValue().properties().forEach(a -> actions.put(a.getKey(), new Action(
                         a.getValue().path("mode").asText("hold"), a.getValue().path("ms").asInt(0),
                         a.getValue().path("source").asText("user"))));
                 result.put(plc.getKey(), actions);
@@ -197,13 +197,13 @@ final class MarkerInventory {
         Map<String, Action> result = new TreeMap<>(stored);
         if (derived != null && derived.isObject()) {
             result.values().removeIf(action -> action.source().equals("project"));
-            derived.fields().forEachRemaining(e -> {
+            derived.properties().forEach(e -> {
                 Action action = decodeAction(e.getKey(), e.getValue(), "project");
                 result.putIfAbsent(e.getKey(), action);
             });
         }
         if (overrides != null && overrides.isObject()) {
-            overrides.fields().forEachRemaining(e -> {
+            overrides.properties().forEach(e -> {
                 if (e.getValue().isNull()) result.remove(e.getKey());
                 else result.put(e.getKey(), decodeAction(e.getKey(), e.getValue(), "user"));
             });

@@ -3,7 +3,9 @@ package org.frifra.plcdock.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.HashSet;
@@ -11,7 +13,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class MockModelTest {
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
 
     /** One rung: rail 1 -> contact I1 (nodes 1 to 2) -> coil of the given type, number and function. */
     private static MockModel.Simulation rung(int coilType, int fn) throws Exception {

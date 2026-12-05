@@ -30,7 +30,7 @@ final class MockBackend {
 
     private final AdapterRegistry registry;
     private final ProjectArchive projects;
-    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+    private final tools.jackson.databind.ObjectMapper mapper;
     private final Map<String, Endpoint> endpoints = new HashMap<>();
 
     private final Map<String, Integer> deviceCodes = new HashMap<>();
@@ -39,7 +39,7 @@ final class MockBackend {
     private final Map<String, Integer> listenPorts = new HashMap<>();
     private final String listenAddress;
 
-    MockBackend(AdapterRegistry registry, ProjectArchive projects, com.fasterxml.jackson.databind.ObjectMapper mapper,
+    MockBackend(AdapterRegistry registry, ProjectArchive projects, tools.jackson.databind.ObjectMapper mapper,
                 org.springframework.core.env.Environment environment) {
         // plcdock.mock.devices=<folder>=<device code>,... lets a simulated PLC report another device (code of e60/devices.json)
         for (String entry : environment.getProperty("plcdock.mock.devices", "").split(",")) {

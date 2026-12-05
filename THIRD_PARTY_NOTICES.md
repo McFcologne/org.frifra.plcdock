@@ -7,9 +7,9 @@ does not relicense any third-party work.
 
 | Material | Location | License | Source / required notice |
 | --- | --- | --- | --- |
-| Spring Boot 3.5.16, Spring Framework 6.2.19, Spring Security 6.5.11 | Maven runtime dependency | Apache-2.0 | [Spring Boot](https://github.com/spring-projects/spring-boot/blob/main/LICENSE.txt) |
+| Spring Boot 4.1.2, Spring Framework 7.0.10, Spring Security 7.1.2 | Maven runtime dependency | Apache-2.0 | [Spring Boot](https://github.com/spring-projects/spring-boot/blob/main/LICENSE.txt) |
 | Apache Tomcat Embed 10.1.55 (core, el, websocket) | Maven runtime dependency | Apache-2.0 | [Apache Tomcat](https://www.apache.org/licenses/LICENSE-2.0) |
-| Jackson 2.21.x | Maven runtime dependency | Apache-2.0 | [FasterXML/Jackson](https://github.com/FasterXML/jackson/blob/2.x/LICENSE) |
+| Jackson 3.1.x (annotations 2.21) | Maven runtime dependency | Apache-2.0 | [FasterXML/Jackson](https://github.com/FasterXML/jackson/blob/2.x/LICENSE) |
 | Micrometer 1.15.12 (commons, observation) | Maven runtime dependency | Apache-2.0 | [Micrometer](https://github.com/micrometer-metrics/micrometer/blob/main/LICENSE) |
 | Apache Log4j API and log4j-to-slf4j 2.24.3 | Maven runtime dependency | Apache-2.0 | [Apache Log4j](https://logging.apache.org/log4j/2.x/) |
 | SnakeYAML 2.4 | Maven runtime dependency | Apache-2.0 | [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml) |

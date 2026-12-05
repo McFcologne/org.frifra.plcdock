@@ -32,7 +32,7 @@ erreichbar. Es verbindet sich über einen seriellen TCP-Adapter wie den EXSYS EX
 HTTP-Schnittstelle im Stil von `easy.cmd`, eine REST-API mit OpenAPI-Beschreibung, eine Web-Konsole und eine
 Einstellungen-Seite. Neben dem Bedienen der Steuerung öffnet die Konsole easySoft-Projektdateien (`.e60`), zeichnet deren
 Schaltpläne und kann den Zustand von Kontakten und Spulen einer angeschlossenen SPS live anzeigen. Ein Server
-bedient mehrere SPS nebeneinander, jede unter eigenem Pfad. Gebaut ist es mit Spring Boot 3 und Java 21, zur
+bedient mehrere SPS nebeneinander, jede unter eigenem Pfad. Gebaut ist es mit Spring Boot 4 und Java 21, zur
 Laufzeit wird keine Hersteller-Software benötigt.
 
 ### Funktionen
