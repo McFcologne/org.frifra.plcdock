@@ -17,7 +17,7 @@ RUN mvn -B dependency:go-offline
 COPY src ./src
 RUN mvn -B -DskipTests package
 
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS node-native
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS node-native
 
 # Whether the sources differ from the commit: the build context (without what .dockerignore leaves out) against the "git" context.
 FROM --platform=$BUILDPLATFORM alpine:3.24 AS buildstate
@@ -28,7 +28,7 @@ RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
 # The runtime layer without the application: the inventory of everything installed in it (/app/legal/components.json,
 # shown on the licenses page) is made here. Node.js only runs the inventory script and is not part of the image.
 # Node.js (of the target platform) only runs the inventory script and is not part of the image.
-FROM node:22-bookworm-slim AS node
+FROM node:26-bookworm-slim AS node
 
 FROM eclipse-temurin:27-jre AS runtime
 RUN mkdir -p /app /data && chown -R 8083:8083 /app /data
