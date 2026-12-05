@@ -44,7 +44,16 @@ final class ProjectArchive {
 
     private Path path(String folder) {
         String plain = key(folder).replaceAll("[^A-Za-z0-9_-]", "_");
-        return directory.resolve((plain.isBlank() ? "_" : plain) + ".e60");
+        return inside(directory.resolve((plain.isBlank() ? "_" : plain) + ".e60"));
+    }
+
+    /** The file itself when it lies in the archive directory; nothing outside it is ever read or written. */
+    private Path inside(Path file) {
+        Path normalized = file.toAbsolutePath().normalize();
+        if (!normalized.startsWith(directory.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException("Invalid folder name");
+        }
+        return normalized;
     }
 
     private Map<String, Meta> all() {
@@ -92,7 +101,7 @@ final class ProjectArchive {
 
     private Path mirrorPath(String folder) {
         String name = path(folder).getFileName().toString();
-        return directory.resolve(name.substring(0, name.length() - ".e60".length()) + ".mirror.json");
+        return inside(directory.resolve(name.substring(0, name.length() - ".e60".length()) + ".mirror.json"));
     }
 
     /** The simplified circuit model that the console derived from the project (see {@link MockModel}); the file is {"sum":...,"model":{...}}. */

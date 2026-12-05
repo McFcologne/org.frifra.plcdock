@@ -727,7 +727,10 @@ final class CaptureEndpoint {
         if (!name.matches("[0-9A-Za-z._-]+\\.log")) {
             return null;
         }
-        Path file = directory.resolve(name);
+        Path file = directory.resolve(name).toAbsolutePath().normalize();
+        if (!file.startsWith(directory.toAbsolutePath().normalize())) {
+            return null;
+        }
         return Files.isRegularFile(file) ? file : null;
     }
 

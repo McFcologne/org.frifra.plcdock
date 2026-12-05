@@ -427,11 +427,11 @@ public final class EasyProtocol {
         requireRange("Minute", minute, 0, 59);
         Device device = deviceFor(netId);
         if (device.directCode() == 0x3000) {
-            request(WRITE_MODE, netId, 0x95, 0, new byte[] {(byte) year, (byte) month, (byte) day, (byte) hour,
-                    (byte) minute}, 0);
+            request(WRITE_MODE, netId, 0x95, 0, new byte[] {(byte) (year & 0xff), (byte) (month & 0xff), (byte) (day & 0xff), (byte) (hour & 0xff),
+                    (byte) (minute & 0xff)}, 0);
         } else {
-            request(WRITE_MODE, netId, 0x1b, 0, new byte[] {(byte) hour, (byte) minute, (byte) day, (byte) month,
-                    (byte) year}, 0);
+            request(WRITE_MODE, netId, 0x1b, 0, new byte[] {(byte) (hour & 0xff), (byte) (minute & 0xff), (byte) (day & 0xff), (byte) (month & 0xff),
+                    (byte) (year & 0xff)}, 0);
         }
     }
 
@@ -656,7 +656,7 @@ public final class EasyProtocol {
             command(netId, 0x0e);
         }
         try {
-            request(WRITE_MODE, netId, 0x0f, 0, new byte[] {(byte) code}, 0);
+            request(WRITE_MODE, netId, 0x0f, 0, new byte[] {(byte) (code & 0xff)}, 0);
         } finally {
             if (openDisplay) {
                 command(netId, 0x0f);
@@ -806,12 +806,12 @@ public final class EasyProtocol {
         int frameLength = (withArgument ? 7 : 5) + payload.length;
         byte[] request = new byte[frameLength + 2];
         request[0] = 0x45;
-        request[1] = (byte) frameLength;
-        request[2] = (byte) (mode << 5 | netId | flags);
-        request[4] = (byte) command;
+        request[1] = (byte) (frameLength & 0xff);
+        request[2] = (byte) ((mode << 5 | netId | flags) & 0xff);
+        request[4] = (byte) (command & 0xff);
         if (withArgument) {
-            request[5] = (byte) argument;
-            request[6] = (byte) (argument >>> 8);
+            request[5] = (byte) (argument & 0xff);
+            request[6] = (byte) ((argument >>> 8) & 0xff);
         }
         System.arraycopy(payload, 0, request, frameLength - payload.length, payload.length);
         int check = checksum(request, 1, frameLength - 1);
