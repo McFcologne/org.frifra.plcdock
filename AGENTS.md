@@ -6,7 +6,7 @@ This guide is for developers and coding agents working on PlcDock. It describes 
 
 ## Project layout and working rules
 
-PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY PLCs (easy800 family) behind a serial TCP adapter. Spring Boot 4.2, Java 21. One instance serves several PLCs; each PLC lives below its own folder (`/<folder>/api/v1`, `/<folder>/easy.cmd`), the default PLC below `/`.
+PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY PLCs (easy800 family) behind a serial TCP adapter. Spring Boot 4.2, Java 27. One instance serves several PLCs; each PLC lives below its own folder (`/<folder>/api/v1`, `/<folder>/easy.cmd`), the default PLC below `/`.
 
 | Path | Purpose |
 | --- | --- |
@@ -62,7 +62,7 @@ Keep project documentation and code comments in English. Chat with the maintaine
 ## Prerequisites
 
 - IntelliJ IDEA with Java and Maven support. Enable the **Shell scripts** plugin for `scripts/image.sh`. Enable Docker support if available; otherwise use the IDE terminal for Docker Compose.
-- A Java **21** JDK for local builds and debugging. Docker supplies its own Java runtime, so a host JDK is not required for Docker-only operation.
+- A Java **27** JDK for local builds and debugging. Docker supplies its own Java runtime, so a host JDK is not required for Docker-only operation.
 - Maven **3.6.3 or newer**, or IntelliJ's bundled Maven. The repository has no Maven wrapper.
 - Docker Desktop (or any Docker with Compose and buildx), running, for the image and Compose workflows.
 - Node.js for `node --check` of the frontend and for the helper tools in `tools/*.cjs`; Python 3 for `tools/e60dump.py`.
@@ -84,8 +84,8 @@ IntelliJ's configured JDK and Maven can differ from the terminal versions. Check
 ## Open the project in IntelliJ
 
 1. Use **File → Open** on the repository folder and import `pom.xml` as a Maven project if prompted.
-2. Under **File → Project Structure → Project**, select a Java 21 SDK. The POM defines the Java version.
-3. Under **Settings → Build, Execution, Deployment → Build Tools → Maven**, select bundled Maven or an installed compatible version, and set the importer and runner JDK to Java 21 where available.
+2. Under **File → Project Structure → Project**, select a Java 27 SDK. The POM defines the Java version.
+3. Under **Settings → Build, Execution, Deployment → Build Tools → Maven**, select bundled Maven or an installed compatible version, and set the importer and runner JDK to Java 27 where available.
 4. Reload the Maven project and wait for dependency resolution before running builds.
 
 Menu names vary slightly by IntelliJ version. The executable JAR is `target/plcdock-<version>.jar`.
@@ -99,7 +99,7 @@ Create **Run → Edit Configurations → + → Maven**:
 | Name | `Verify PlcDock` |
 | Working directory | `$PROJECT_DIR$` |
 | Command line / goals | `verify` |
-| JRE | Java 21 / project JDK |
+| JRE | Java 27 / project JDK |
 
 Run it to compile, execute the tests and package the JAR. Terminal equivalent:
 
@@ -119,7 +119,7 @@ For Java debugging, create an **Application** (or Spring Boot) configuration:
 | Main class | `org.frifra.plcdock.PlcDockApplication` |
 | Module / classpath | The imported Maven module |
 | Working directory | `$PROJECT_DIR$` |
-| JRE | Java 21 |
+| JRE | Java 27 |
 | VM options | `-Dplcdock.config-dir=<an empty or private directory>` (default: the working directory) |
 | Before launch | Build |
 
