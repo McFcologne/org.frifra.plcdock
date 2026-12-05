@@ -10,7 +10,7 @@
     </parent>
     <groupId>org.frifra</groupId>
     <artifactId>plcdock</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>${revision}</version>
     <licenses>
         <license>
             <name>Apache-2.0</name>
@@ -19,6 +19,8 @@
     </licenses>
     <properties>
         <java.version>27</java.version>
+        <!-- The version comes from the Git tag (scripts/version.sh, -Drevision=...); untagged builds stay a snapshot. -->
+        <revision>0.0.0-SNAPSHOT</revision>
     </properties>
     <dependencies>
         <dependency>
