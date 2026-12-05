@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+A maintenance release: the platform is up to date, there are no functional changes for users.
+
+- Spring Boot 4.2 (Spring Framework 7.1, Spring Security 7.2) with Jackson 3.
+- Java 27 for the build, the runtime image and CI; Node 26 for the documentation tools and the license inventory.
+- The version is taken from the Git tag: the footer, the file names of the image files and the manual show `0.2.0` on a release and, for a build between two releases, for example `0.2.0-3-g503ce5c`.
+- Dependency updates (Maven, npm, Alpine 3.24), kept current by Dependabot.
+- The Docker Hub short description fits the 100-character limit.
+
 ## 0.1.0
 
 First release.
