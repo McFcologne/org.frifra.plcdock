@@ -189,11 +189,15 @@
         <div class="actions">
           <button class="btn" id="d-pause" onclick="toggleLive()">Pause</button>
           <button class="btn" onclick="clearLive()">Clear</button>
-          <button class="btn" id="d-copy" onclick="copyLive()">Copy</button>
-          <button class="btn" id="d-full" onclick="toggleLiveFullscreen()">Fullscreen</button>
           <label class="inline-filter"><span>Show</span><select id="d-live-filter"></select></label>
         </div>
-        <pre id="d-live" class="live-log"></pre>
+        <div class="live-wrap">
+          <div class="live-tools">
+            <button class="icon-btn" id="d-copy" type="button" onclick="copyLive()" title="Copy" aria-label="Copy"></button>
+            <button class="icon-btn" id="d-full" type="button" onclick="toggleLiveFullscreen()" title="Fullscreen" aria-label="Fullscreen"></button>
+          </div>
+          <pre id="d-live" class="live-log"></pre>
+        </div>
       </section>
     </div>
 
@@ -314,8 +318,8 @@
       <section class="card">
         <h2 data-icon="filetext">Settings file</h2>
         <p class="note" data-i18n>All settings (PLCs, administrator, API account, IP whitelist) are stored in one JSON file. Passwords are only stored as hashes. The folder is set with the VM option <code>-Dplcdock.config-dir</code>.</p>
-        <div class="url-preview" id="settings-path"></div>
-        <div class="url-preview" id="log-path"></div>
+        <div class="path-row" id="settings-path"></div>
+        <div class="path-row" id="log-path"></div>
         <div class="actions">
           <button class="btn" onclick="exportSettings()">Export</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden onchange="importSettings(this.files[0])">

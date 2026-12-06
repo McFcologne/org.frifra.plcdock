@@ -8,7 +8,8 @@ PlcDock jumps from 0.1.0 to 0.5.0. The versions 0.2.0 to 0.4.0 were planned but 
 - Read requests that arrive within one second and ask for the same list, value or display are answered once by the PLC; a different client, local or remote, gets the same answer. Whoever asks the same again is asked fresh. A write or command drops the kept answers. `plcdock.read-cache-millis` changes the time, 0 turns it off.
 - The Influx health report no longer connects to the PLC or sends a request by itself: it reports the state of the existing connection (`connected`, `idle` or the last error), so a periodic report no longer keeps the adapter occupied. The check by the API (`/api/v1/health`) and the button *Check now* still ask the PLC.
 - Influx: the `plc` tag is the name given to the PLC (its folder, for example `plc1`) instead of the internal name `default`.
-- Settings → Live: buttons *Copy* (copies the lines that are shown, also over plain http) and *Fullscreen*; the live box is taller on large screens.
+- Settings → Live: icon buttons in the corner of the log: copy (the lines that are shown, also over plain http) and fullscreen; the live box is taller on large screens.
+- Settings → Settings file: the file and log folder paths are plain rows instead of grey dashed boxes.
 - Settings → Recordings: the list is shown in columns and uses the screen height. Recordings are deleted automatically after 30 days and beyond the newest 200 (`plcdock.capture-keep-days`, `plcdock.capture-keep-files`, 0 = no limit).
 - Documentation: the history of PlcDock (`docs/HISTORY.md`, and a chapter in the manual) tells how it grew out of a Delphi service from 2009 and a .NET rewrite from 2026, with a timeline and architecture picture.
 
