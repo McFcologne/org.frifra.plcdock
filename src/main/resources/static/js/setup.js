@@ -434,6 +434,7 @@ function showDeveloper(s) {
   if (!devDirty) {
     $('d-enabled').checked = !!s.enabled;
     $('d-network').checked = !!s.network;
+    $('d-parallel').checked = !!s.parallel;
     $('d-allowed').value = (s.allowedIps || []).join('\n');
     devEntries = (s.entries || []).map(e => ({ name: e.name, enabled: e.enabled, port: e.port, mode: e.mode, device: e.device, virtual: e.virtual }));
     renderEntries();
@@ -703,7 +704,7 @@ async function saveDeveloper() {
   try {
     const firstPlc = devEntries.find(e => !e.virtual);
     const saved = await request('PUT', '/internal/developer', {
-      enabled: $('d-enabled').checked, network: $('d-network').checked, allowedIps: $('d-allowed').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean),
+      enabled: $('d-enabled').checked, network: $('d-network').checked, parallel: $('d-parallel').checked, allowedIps: $('d-allowed').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean),
       port: devEntries[0]?.port || 0, plc: firstPlc?.name || 'default', mock: false, device: 'CLASSIC_16', entries: devEntries
     });
     setDevDirty(false);
@@ -717,6 +718,7 @@ async function saveDeveloper() {
 loadDeveloper();
 $('d-enabled').addEventListener('change', () => setDevDirty(true));
 $('d-network').addEventListener('change', () => setDevDirty(true));
+$('d-parallel').addEventListener('change', () => setDevDirty(true));
 $('d-allowed').addEventListener('input', () => setDevDirty(true));
 $('d-entry').addEventListener('change', refreshPackageEntry);
 $('d-com').addEventListener('input', refreshDiagram);
@@ -782,6 +784,37 @@ function toggleLive() {
   $('d-pause').textContent = livePaused ? t('Resume') : t('Pause');
 }
 function clearLive() { $('d-live').textContent = ''; }
+// Copies the lines that are shown (the filter hides the others). The Clipboard API only exists on https and
+// localhost; PlcDock is often opened over plain http in the local network, so a hidden textarea is the fallback.
+async function copyLive() {
+  const text = [...$('d-live').children].filter(span => !span.hidden).map(span => span.textContent).join('');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { /* try the fallback */ }
+  if (!ok) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+    area.remove();
+  }
+  const button = $('d-copy');
+  button.textContent = t(ok ? 'Copied' : 'Copy failed');
+  setTimeout(() => { button.textContent = t('Copy'); }, 1500);
+}
+// Fullscreen for the whole Live card, so Pause, Clear and the filter stay usable
+function toggleLiveFullscreen() {
+  const card = $('d-live').closest('.card');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else card.requestFullscreen?.().catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => {
+  $('d-full').textContent = t(document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
+  const box = $('d-live');
+  box.scrollTop = box.scrollHeight;
+});
 setInterval(pollLive, 1000);
 
 async function downloadProbe() {

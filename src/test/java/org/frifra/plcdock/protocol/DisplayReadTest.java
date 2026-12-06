@@ -135,4 +135,54 @@ class DisplayReadTest {
             assertTrue(display.raw().startsWith("0000" + "0100" + "0200")); // codes 0, 1, 2 with attribute 0
         }
     }
+
+    @Test
+    void aSecondReadOfTheSameDisplayBySameRequesterAsksTheDeviceAgain() throws Exception {
+        try (org.frifra.plcdock.testsupport.FakeAdapter adapter =
+                     new org.frifra.plcdock.testsupport.FakeAdapter(org.frifra.plcdock.testsupport.FakeAdapter.Mode.RAW);
+             org.frifra.plcdock.transport.TcpSerialTransport wire =
+                     new org.frifra.plcdock.transport.TcpSerialTransport("127.0.0.1", adapter.port(), 2000, 1000)) {
+            adapter.displaySize(40, 8);
+            EasyProtocol protocol = new EasyProtocol(wire);
+            EasyProtocol.DisplayImage first = protocol.readDisplay(1);
+            int frames = adapter.receivedFrames().size();
+            assertTrue(frames > 2, "a display of this size is read in several blocks");
+            EasyProtocol.DisplayImage second = protocol.readDisplay(1);
+            assertEquals(first.lines(), second.lines());
+            assertTrue(adapter.receivedFrames().size() - frames > 2,
+                    "the same requester reading the display again gets fresh blocks from the device");
+        }
+    }
+
+    @Test
+    void aSharedClientIsServedTheBlocksOfTheLocalReadAndNetIdZeroIsNetIdOne() throws Exception {
+        try (org.frifra.plcdock.testsupport.FakeAdapter adapter =
+                     new org.frifra.plcdock.testsupport.FakeAdapter(org.frifra.plcdock.testsupport.FakeAdapter.Mode.RAW);
+             org.frifra.plcdock.transport.TcpSerialTransport wire =
+                     new org.frifra.plcdock.transport.TcpSerialTransport("127.0.0.1", adapter.port(), 2000, 1000)) {
+            adapter.displaySize(40, 8);
+            EasyProtocol protocol = new EasyProtocol(wire);
+            protocol.readDisplay(1);
+            java.util.List<byte[]> sent = new java.util.ArrayList<>(adapter.receivedFrames());
+            byte[] open = sent.stream().filter(f -> f.length > 6 && (f[2] & 0xe0) == 0 && (f[4] & 0xff) == 0x0e).findFirst().orElseThrow().clone();
+            byte[] more = sent.stream().filter(f -> f.length > 6 && ((f[2] & 0xe0) >> 5) == 4).findFirst().orElseThrow().clone();
+            for (byte[] frame : new byte[][] {open, more}) {
+                frame[2] = (byte) (frame[2] & 0xf0); // NET-ID 0 as the vendor software addresses the attached controller
+                int length = frame[1] & 0xff;
+                int check = EasyProtocol.checksum(frame, 1, length - 1);
+                frame[length] = (byte) check;
+                frame[length + 1] = (byte) (check >>> 8);
+            }
+            int frames = adapter.receivedFrames().size();
+            int blocks = 1;
+            byte[] answer = protocol.relay(open, "10.0.0.5:1");
+            while (answer != null && answer[3] != 0) {
+                answer = protocol.relay(more, "10.0.0.5:1");
+                blocks++;
+                assertTrue(blocks < 20, "the replay must end with the last block");
+            }
+            assertTrue(blocks > 1);
+            assertEquals(frames, adapter.receivedFrames().size(), "all blocks come from the kept read");
+        }
+    }
 }

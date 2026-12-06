@@ -38,7 +38,8 @@ final class HealthEndpoints {
                     body.path("plc").asText(AdapterRegistry.DEFAULT), body.path("network").asBoolean(false),
                     body.path("mock").asBoolean(false), body.path("device").asText("CLASSIC_16"),
                     body.path("basePort").asInt(CaptureEndpoint.DEFAULT_BASE_PORT),
-                    CaptureEndpoint.entriesOf(body.path("entries")), CaptureEndpoint.textsOf(body.path("allowedIps"))));
+                    CaptureEndpoint.entriesOf(body.path("entries")), CaptureEndpoint.textsOf(body.path("allowedIps")),
+                    body.path("parallel").asBoolean(false)));
             return ResponseEntity.ok(capture.state());
         } catch (IOException | IllegalArgumentException failure) {
             return ResponseEntity.status(400).body(Map.of("ok", false, "error", String.valueOf(failure.getMessage())));

@@ -475,6 +475,39 @@ class CaptureEndpointTest {
         }
     }
 
+    @Test
+    void severalClientsAtOnceWhenTheParallelSettingIsOn() throws Exception {
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RAW)) {
+            AdapterSession session = new AdapterSession("default", 0, "127.0.0.1", adapter.port(), "raw", 9600, 2000, 1000, 0, false);
+            int port = freePort();
+            CaptureEndpoint endpoint = endpoint(session, true, port);
+            try {
+                endpoint.save(new CaptureEndpoint.Config(true, port, "default", false, false, "CLASSIC_16", 100,
+                        java.util.List.of(), java.util.List.of(), true));
+                try (Socket first = new Socket("127.0.0.1", port)) {
+                    assertEquals(0x65, ask(first)[0] & 0xff);
+                    // the first client stays connected; the second one is not refused
+                    try (Socket second = new Socket("127.0.0.1", port)) {
+                        assertEquals(0x65, ask(second)[0] & 0xff, "the second client is served");
+                        assertEquals(0x65, ask(first)[0] & 0xff, "and so is the first one afterwards");
+                    }
+                }
+                Thread.sleep(500);
+                assertEquals(0x0204, session.identify(), "the adapter is free after both clients left");
+            } finally {
+                endpoint.stop();
+            }
+        }
+    }
+
+    /** Sends the identification request through a capture connection and returns the first 8 bytes of the answer. */
+    private static byte[] ask(Socket client) throws Exception {
+        client.setSoTimeout(3000);
+        client.getOutputStream().write(IDENTIFY);
+        client.getOutputStream().flush();
+        return client.getInputStream().readNBytes(8);
+    }
+
     private static AdapterSession.Info info(String name) {
         return new AdapterSession.Info(name, 0, "127.0.0.1", 1, "raw", 9600, 0, 0, false, "", "", "", "", false);
     }
@@ -531,6 +564,29 @@ class CaptureEndpointTest {
         } finally {
             endpoint.stop();
             AdapterSession.wireTap = null;
+        }
+    }
+
+    @Test
+    void prunesOldAndSurplusRecordings() throws Exception {
+        java.nio.file.Path capture = dir.resolve("capture");
+        java.nio.file.Files.createDirectories(capture);
+        long now = System.currentTimeMillis();
+        for (int n = 0; n < 5; n++) { // 0 is the newest
+            java.nio.file.Path file = capture.resolve("r" + n + ".log");
+            java.nio.file.Files.writeString(file, "x");
+            file.toFile().setLastModified(now - n * 3_600_000L);
+        }
+        java.nio.file.Path old = capture.resolve("old.log");
+        java.nio.file.Files.writeString(old, "x");
+        old.toFile().setLastModified(now - 40L * 86_400_000L);
+        CaptureEndpoint endpoint = endpoint(mock(AdapterSession.class), true, freePort(), "");
+        try {
+            org.springframework.test.util.ReflectionTestUtils.setField(endpoint, "keepFiles", 3);
+            endpoint.prune();
+            org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("r2.log", "r1.log", "r0.log"), endpoint.logs());
+        } finally {
+            endpoint.stop();
         }
     }
 }
