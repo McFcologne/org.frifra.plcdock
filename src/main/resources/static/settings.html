@@ -163,6 +163,7 @@
         <p class="note" data-i18n>Developer mode makes PlcDock act like a serial-to-Ethernet adapter: a virtual COM port driver or another client connects to the port below. PlcDock keeps the connection to the adapter and relays the requests of the client one after another with its own, so the console, the explorer and the live view keep working meanwhile. Every request and answer is recorded.</p>
         <label class="check"><input type="checkbox" id="d-enabled"><span>Capture endpoint on</span></label>
         <label class="check"><input type="checkbox" id="d-network"><span>Allow other computers (otherwise this computer only)</span></label>
+        <label class="check"><input type="checkbox" id="d-parallel"><span>Allow several clients at the same time (their requests take turns)</span></label>
         <label class="field wide"><span>Allowed addresses (IP whitelist)</span><textarea id="d-allowed" rows="3" spellcheck="false" placeholder="192.168.1.0/24"></textarea></label>
         <p class="note" data-i18n>Whitelist of the capture ports: one entry per line, a single address, a range (<code>192.168.1.0/24</code> or <code>192.168.1.10-192.168.1.20</code>). Empty means every computer may connect when other computers are allowed. The whitelist of the Access tab is separate and only applies to the API.</p>
         <div class="table-scroll"><table class="d-table">
@@ -190,7 +191,13 @@
           <button class="btn" onclick="clearLive()">Clear</button>
           <label class="inline-filter"><span>Show</span><select id="d-live-filter"></select></label>
         </div>
-        <pre id="d-live" class="live-log"></pre>
+        <div class="live-wrap">
+          <div class="live-tools">
+            <button class="icon-btn" id="d-copy" type="button" onclick="copyLive()" title="Copy" aria-label="Copy"></button>
+            <button class="icon-btn" id="d-full" type="button" onclick="toggleLiveFullscreen()" title="Fullscreen" aria-label="Fullscreen"></button>
+          </div>
+          <pre id="d-live" class="live-log"></pre>
+        </div>
       </section>
     </div>
 
@@ -301,7 +308,7 @@
     <div class="panel" id="tab-recordings" hidden>
       <section class="card">
         <h2 data-icon="rec">Recordings</h2>
-        <p class="note" data-i18n>Every session is saved as a log file. Newest first; the list scrolls.</p>
+        <p class="note" data-i18n>Every session is saved as a log file. Newest first, in columns; the list scrolls. Recordings older than 30 days and all beyond the newest 200 are deleted automatically (plcdock.capture-keep-days and plcdock.capture-keep-files, 0 = no limit).</p>
         <ul id="d-logs" class="log-list"></ul>
       </section>
     </div>
@@ -311,8 +318,8 @@
       <section class="card">
         <h2 data-icon="filetext">Settings file</h2>
         <p class="note" data-i18n>All settings (PLCs, administrator, API account, IP whitelist) are stored in one JSON file. Passwords are only stored as hashes. The folder is set with the VM option <code>-Dplcdock.config-dir</code>.</p>
-        <div class="url-preview" id="settings-path"></div>
-        <div class="url-preview" id="log-path"></div>
+        <div class="path-row" id="settings-path"></div>
+        <div class="path-row" id="log-path"></div>
         <div class="actions">
           <button class="btn" onclick="exportSettings()">Export</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden onchange="importSettings(this.files[0])">

@@ -22,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Capture endpoint: behaves like the serial adapter for an external client (for example a virtual COM port driver)
@@ -54,12 +53,19 @@ final class CaptureEndpoint {
      * and {@code device} are the single listener of earlier versions; they apply as long as {@code entries} is empty.
      * Otherwise {@code entries} lists the listeners, and a PLC without an entry gets the next free port from
      * {@code basePort} on. {@code allowedIps} is the IP whitelist of the capture ports (empty: every address).
+     * {@code parallel} lets several clients use a PLC's capture port at the same time; their requests take turns on the
+     * serial line (without it a second client is refused while one is connected).
      */
     record Config(boolean enabled, int port, String plc, boolean network, boolean mock, String device, int basePort,
-                  List<Entry> entries, List<String> allowedIps) {
+                  List<Entry> entries, List<String> allowedIps, boolean parallel) {
         Config {
             entries = entries == null ? List.of() : List.copyOf(entries);
             allowedIps = allowedIps == null ? List.of() : List.copyOf(allowedIps);
+        }
+
+        Config(boolean enabled, int port, String plc, boolean network, boolean mock, String device, int basePort,
+               List<Entry> entries, List<String> allowedIps) {
+            this(enabled, port, plc, network, mock, device, basePort, entries, allowedIps, false);
         }
 
         Config(boolean enabled, int port, String plc, boolean network, boolean mock, String device, int basePort,
@@ -76,11 +82,11 @@ final class CaptureEndpoint {
         }
     }
 
-    /** The socket of one entry and whether a client is connected to it (one client at a time per listener). */
+    /** The socket of one entry and the number of clients connected to it (one, or several when {@link Config#parallel()} is on). */
     private static final class Listener {
         final Entry entry;
         ServerSocket socket;
-        final AtomicBoolean busy = new AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicInteger clients = new java.util.concurrent.atomic.AtomicInteger();
         volatile Socket current;
         volatile String error = "";
 
@@ -104,6 +110,12 @@ final class CaptureEndpoint {
     private final Map<String, Listener> listeners = new LinkedHashMap<>();
     private volatile java.util.Set<String> appliedPlcs = java.util.Set.of();
     private static final int LIVE_LINES = 2000;
+    /** Recordings older than this many days are deleted; 0 keeps them without an age limit. */
+    @Value("${plcdock.capture-keep-days:30}")
+    private int keepDays = 30;
+    /** At most this many recordings are kept, the newest ones; 0 keeps them without a count limit. */
+    @Value("${plcdock.capture-keep-files:200}")
+    private int keepFiles = 200;
     private final java.util.ArrayDeque<String> live = new java.util.ArrayDeque<>();
     private long liveBase;
     private volatile Config config;
@@ -128,6 +140,7 @@ final class CaptureEndpoint {
 
     @PostConstruct
     void start() {
+        prune();
         reload();
     }
 
@@ -141,7 +154,7 @@ final class CaptureEndpoint {
                         section.path("plc").asText(AdapterRegistry.DEFAULT), section.path("network").asBoolean(false),
                         section.path("mock").asBoolean(false), section.path("device").asText(MockPlc.Device.CLASSIC_16.name()),
                         section.path("basePort").asInt(DEFAULT_BASE_PORT), entriesOf(section.path("entries")),
-                        textsOf(section.path("allowedIps")));
+                        textsOf(section.path("allowedIps")), section.path("parallel").asBoolean(false));
             }
         } catch (RuntimeException failure) {
             LOG.log(System.Logger.Level.WARNING, "Cannot read the developer settings", failure);
@@ -178,7 +191,7 @@ final class CaptureEndpoint {
     synchronized void save(Config submitted) throws IOException {
         Config value = new Config(submitted.enabled(), submitted.port(), submitted.plc(), submitted.network(),
                 submitted.mock(), submitted.device(), submitted.basePort(), submitted.entries(),
-                AccessControl.clean(submitted.allowedIps()));
+                AccessControl.clean(submitted.allowedIps()), submitted.parallel());
         if (value.entries().isEmpty()) {
             if (value.enabled() && (value.port() < 1 || value.port() > 65535)) {
                 throw new IllegalArgumentException("Enter a port between 1 and 65535");
@@ -278,6 +291,7 @@ final class CaptureEndpoint {
         try {
             if (ownLog == null) {
                 Files.createDirectories(directory);
+                prune();
                 ownStarted = ownPendingAt;
                 ownLog = Files.newBufferedWriter(directory.resolve("plcdock-client-"
                         + Instant.now().toString().replace(':', '-').replace('.', '-') + ".log"), StandardCharsets.UTF_8);
@@ -448,7 +462,7 @@ final class CaptureEndpoint {
             row.put("device", entry.device());
             row.put("virtual", entry.virtual());
             row.put("listening", listener != null && listener.listening());
-            row.put("clientConnected", listener != null && listener.busy.get());
+            row.put("clientConnected", listener != null && listener.clients.get() > 0);
             row.put("error", listener == null ? "" : listener.error);
             rows.add(row);
         }
@@ -476,6 +490,7 @@ final class CaptureEndpoint {
         body.put("plc", config.plc());
         body.put("network", config.network());
         body.put("allowedIps", config.allowedIps());
+        body.put("parallel", config.parallel());
         body.put("mock", config.mock());
         body.put("device", config.device());
         List<Map<String, String>> devices = new java.util.ArrayList<>();
@@ -505,7 +520,7 @@ final class CaptureEndpoint {
         }
         body.put("basePort", config.basePort());
         body.put("listening", listeners.values().stream().anyMatch(Listener::listening));
-        body.put("clientConnected", listeners.values().stream().anyMatch(l -> l.busy.get()));
+        body.put("clientConnected", listeners.values().stream().anyMatch(l -> l.clients.get() > 0));
         body.put("error", error);
         List<Map<String, Object>> rows = entryRows();
         body.put("entries", rows);
@@ -711,6 +726,26 @@ final class CaptureEndpoint {
         zip.closeEntry();
     }
 
+    /** Deletes recordings beyond the age or count limit. Files in use are the newest and stay. */
+    synchronized void prune() {
+        if (!Files.isDirectory(directory) || (keepDays <= 0 && keepFiles <= 0)) {
+            return;
+        }
+        try (Stream<Path> files = Files.list(directory)) {
+            List<Path> logs = files.filter(f -> f.getFileName().toString().endsWith(".log"))
+                    .sorted(Comparator.comparing((Path f) -> f.toFile().lastModified()).reversed()).toList();
+            long limit = keepDays > 0 ? System.currentTimeMillis() - keepDays * 86_400_000L : Long.MIN_VALUE;
+            for (int i = 0; i < logs.size(); i++) {
+                boolean tooMany = keepFiles > 0 && i >= keepFiles;
+                if (tooMany || logs.get(i).toFile().lastModified() < limit) {
+                    Files.deleteIfExists(logs.get(i));
+                }
+            }
+        } catch (IOException failure) {
+            LOG.log(System.Logger.Level.DEBUG, "Pruning the recordings failed", failure);
+        }
+    }
+
     List<String> logs() {
         if (!Files.isDirectory(directory)) {
             return List.of();
@@ -754,7 +789,7 @@ final class CaptureEndpoint {
                     activity.add(name, "err", "capture refused for " + client.getInetAddress().getHostAddress()
                             + " (IP whitelist)");
                     client.close();
-                } else if (!listener.busy.compareAndSet(false, true) && !takeOver(listener)) {
+                } else if (!admit(listener)) {
                     liveNote(name, "refused: another client is still connected (only one at a time)");
                     LOG.log(System.Logger.Level.WARNING, "Capture refused for {0}: another client is still connected", client.getInetAddress().getHostAddress());
                     client.close();
@@ -775,6 +810,22 @@ final class CaptureEndpoint {
      * A mock accepts a new client by closing the old one: the COM driver of the vendor software opens its new connection
      * before the old one is gone. Returns true when the listener was taken over.
      */
+    /**
+     * Counts a new client in. Several clients at once only with the parallel setting and only for a real PLC: their
+     * requests take turns on the serial line. A simulated controller keeps one client, and a new one takes it over.
+     */
+    private boolean admit(Listener listener) {
+        if (config.parallel() && !listener.entry.mocked()) {
+            listener.clients.incrementAndGet();
+            return true;
+        }
+        return listener.clients.compareAndSet(0, 1) || takeOver(listener);
+    }
+
+    private void release(Listener listener) {
+        listener.clients.updateAndGet(count -> Math.max(0, count - 1));
+    }
+
     private boolean takeOver(Listener listener) {
         if (!listener.entry.mocked()) {
             return false;
@@ -784,7 +835,7 @@ final class CaptureEndpoint {
             close(old);
         }
         for (int i = 0; i < 40; i++) {
-            if (listener.busy.compareAndSet(false, true)) {
+            if (listener.clients.compareAndSet(0, 1)) {
                 return true;
             }
             try {
@@ -847,6 +898,7 @@ final class CaptureEndpoint {
         }
         try (client) {
             Files.createDirectories(directory);
+            prune();
             Path file = directory.resolve(Instant.now().toString().replace(':', '-').replace('.', '-') + "-"
                     + name + "-" + who.replaceAll("[^0-9A-Za-z.-]", "_") + "-mock.log");
             activity.add(name, "capture", "mock started for " + who + ", log " + file.getFileName());
@@ -867,7 +919,7 @@ final class CaptureEndpoint {
             if (view != null) {
                 view.endShared(who);
             }
-            listener.busy.set(false);
+            release(listener);
         }
     }
 
@@ -882,6 +934,7 @@ final class CaptureEndpoint {
         session.beginShared(who);
         try (client) {
             Files.createDirectories(directory);
+            prune();
             Path file = directory.resolve(Instant.now().toString().replace(':', '-').replace('.', '-') + "-"
                     + plcName + "-" + who.replaceAll("[^0-9A-Za-z.-]", "_") + "-shared.log");
             activity.add(plcName, "capture", "shared session started for " + who + ", log " + file.getFileName());
@@ -895,7 +948,7 @@ final class CaptureEndpoint {
                         (System.nanoTime() - started) / 1_000_000, direction, data, length));
                 relay.relay(frame -> {
                     try {
-                        byte[] answer = session.relay(frame);
+                        byte[] answer = session.relay(frame, who);
                         return answer;
                     } catch (IOException failure) {
                         liveNote(plcName, "shared: " + failure.getMessage());
@@ -910,7 +963,6 @@ final class CaptureEndpoint {
         } finally {
             session.endShared(who);
             activity.add(plcName, "capture", "shared session ended for " + who);
-            listener.busy.set(false);
         }
     }
 
@@ -936,7 +988,7 @@ final class CaptureEndpoint {
             LOG.log(System.Logger.Level.WARNING, "Capture ended for {0}: {1}", who, failure.getMessage());
             activity.add(plcName, "err", "capture ended: " + failure.getMessage());
         } finally {
-            listener.busy.set(false);
+            release(listener);
         }
     }
 

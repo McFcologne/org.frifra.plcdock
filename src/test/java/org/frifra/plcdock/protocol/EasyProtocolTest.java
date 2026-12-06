@@ -61,4 +61,60 @@ class EasyProtocolTest {
             }
         }
     }
+
+    @Test
+    void aKeptAnswerServesAnotherRequesterButNeverTheOneWhoAskedBefore() throws Exception {
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RAW);
+             TcpSerialTransport wire = new TcpSerialTransport("127.0.0.1", adapter.port(), 2000, 1000)) {
+            EasyProtocol protocol = new EasyProtocol(wire);
+            protocol.identify();
+            EasyProtocol.Clock first = protocol.readClock(0);
+            int afterFirst = adapter.receivedFrames().size();
+            assertEquals(first, protocol.readClock(0));
+            assertTrue(adapter.receivedFrames().size() > afterFirst, "the same requester asking again is asked fresh");
+
+            byte[] request = adapter.receivedFrames().get(adapter.receivedFrames().size() - 1).clone();
+            int frames = adapter.receivedFrames().size();
+            assertNotNull(protocol.relay(request, "10.0.0.5:1"));
+            assertEquals(frames, adapter.receivedFrames().size(), "another requester gets the kept answer");
+            assertNotNull(protocol.relay(request, "10.0.0.5:1"));
+            assertTrue(adapter.receivedFrames().size() > frames, "the client asking the same again is asked fresh");
+            frames = adapter.receivedFrames().size();
+            assertNotNull(protocol.relay(request, "10.0.0.6:2"));
+            assertEquals(frames, adapter.receivedFrames().size(), "a second client gets the answer the first one caused");
+        }
+    }
+
+    @Test
+    void aWriteDropsTheKeptAnswers() throws Exception {
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RAW);
+             TcpSerialTransport wire = new TcpSerialTransport("127.0.0.1", adapter.port(), 2000, 1000)) {
+            EasyProtocol protocol = new EasyProtocol(wire);
+            protocol.identify();
+            protocol.readClock(0);
+            try {
+                protocol.writeClock(0, 26, 11, 29, 13, 46);
+            } catch (EasyProtocol.DeviceException refused) {
+                // the simulated controller may refuse the write; it was sent either way
+            }
+            int afterWrite = adapter.receivedFrames().size();
+            protocol.readClock(0);
+            assertTrue(adapter.receivedFrames().size() > afterWrite, "a read after a write asks the PLC again");
+        }
+    }
+
+    @Test
+    void aSharedClientGetsTheAnswerOfTheLocalRead() throws Exception {
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RAW);
+             TcpSerialTransport wire = new TcpSerialTransport("127.0.0.1", adapter.port(), 2000, 1000)) {
+            EasyProtocol protocol = new EasyProtocol(wire);
+            protocol.identify();
+            protocol.readClock(0);
+            byte[] request = adapter.receivedFrames().get(adapter.receivedFrames().size() - 1).clone();
+            int frames = adapter.receivedFrames().size();
+            byte[] answer = protocol.relay(request, "10.0.0.5:1");
+            assertNotNull(answer);
+            assertEquals(frames, adapter.receivedFrames().size(), "the relayed read of another client is answered from the kept answer");
+        }
+    }
 }

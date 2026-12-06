@@ -170,8 +170,15 @@ async function loadAdmin() {
   $('a-pass-label').textContent = s.adminConfigured ? t('New password') : t('Password');
   $('a-pass').placeholder = s.adminConfigured ? t('empty = unchanged') : '';
   $('a-remove').disabled = !s.adminConfigured;
-  $('settings-path').textContent = t('Settings file') + ': ' + (s.settingsFile || '');
-  $('log-path').textContent = t('Log folder') + ': ' + (s.logFolder || '');
+  [['settings-path', 'Settings file', s.settingsFile], ['log-path', 'Log folder', s.logFolder]].forEach(([id, label, path]) => {
+    const row = $(id);
+    row.textContent = '';
+    const name = document.createElement('span');
+    name.textContent = t(label);
+    const value = document.createElement('code');
+    value.textContent = path || '';
+    row.append(name, value);
+  });
   $('admin-note').textContent = s.adminConfigured
     ? t('Administrator "{0}" is set up. The setup is protected.', s.adminUser)
     : t('No administrator yet. The setup is only reachable on this computer (127.0.0.1), the API is open.');
@@ -434,6 +441,7 @@ function showDeveloper(s) {
   if (!devDirty) {
     $('d-enabled').checked = !!s.enabled;
     $('d-network').checked = !!s.network;
+    $('d-parallel').checked = !!s.parallel;
     $('d-allowed').value = (s.allowedIps || []).join('\n');
     devEntries = (s.entries || []).map(e => ({ name: e.name, enabled: e.enabled, port: e.port, mode: e.mode, device: e.device, virtual: e.virtual }));
     renderEntries();
@@ -703,7 +711,7 @@ async function saveDeveloper() {
   try {
     const firstPlc = devEntries.find(e => !e.virtual);
     const saved = await request('PUT', '/internal/developer', {
-      enabled: $('d-enabled').checked, network: $('d-network').checked, allowedIps: $('d-allowed').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean),
+      enabled: $('d-enabled').checked, network: $('d-network').checked, parallel: $('d-parallel').checked, allowedIps: $('d-allowed').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean),
       port: devEntries[0]?.port || 0, plc: firstPlc?.name || 'default', mock: false, device: 'CLASSIC_16', entries: devEntries
     });
     setDevDirty(false);
@@ -717,6 +725,7 @@ async function saveDeveloper() {
 loadDeveloper();
 $('d-enabled').addEventListener('change', () => setDevDirty(true));
 $('d-network').addEventListener('change', () => setDevDirty(true));
+$('d-parallel').addEventListener('change', () => setDevDirty(true));
 $('d-allowed').addEventListener('input', () => setDevDirty(true));
 $('d-entry').addEventListener('change', refreshPackageEntry);
 $('d-com').addEventListener('input', refreshDiagram);
@@ -782,6 +791,52 @@ function toggleLive() {
   $('d-pause').textContent = livePaused ? t('Resume') : t('Pause');
 }
 function clearLive() { $('d-live').textContent = ''; }
+// Copies the lines that are shown (the filter hides the others). The Clipboard API only exists on https and
+// localhost; PlcDock is often opened over plain http in the local network, so a hidden textarea is the fallback.
+async function copyLive() {
+  const text = [...$('d-live').children].filter(span => !span.hidden).map(span => span.textContent).join('');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { /* try the fallback */ }
+  if (!ok) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+    area.remove();
+  }
+  const button = $('d-copy');
+  setLiveIcon(button, ok ? 'check' : 'x', ok ? 'Copied' : 'Copy failed');
+  setTimeout(() => setLiveIcon(button, 'copy', 'Copy'), 1500);
+}
+// Fullscreen for the whole Live card, so Pause, Clear and the filter stay usable
+function toggleLiveFullscreen() {
+  const card = $('d-live').closest('.card');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else card.requestFullscreen?.().catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => {
+  setLiveIcon($('d-full'), document.fullscreenElement ? 'shrink' : 'expand', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
+  const box = $('d-live');
+  box.scrollTop = box.scrollHeight;
+});
+// Small icon buttons in the corner of the log: icon by name, tooltip and label translated
+const LIVE_ICONS = {
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+};
+function setLiveIcon(button, icon, label) {
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + LIVE_ICONS[icon] + '</svg>';
+  button.title = t(label);
+  button.setAttribute('aria-label', t(label));
+}
+setLiveIcon($('d-copy'), 'copy', 'Copy');
+setLiveIcon($('d-full'), 'expand', 'Fullscreen');
 setInterval(pollLive, 1000);
 
 async function downloadProbe() {

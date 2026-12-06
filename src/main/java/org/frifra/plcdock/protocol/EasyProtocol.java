@@ -32,6 +32,40 @@ public final class EasyProtocol {
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
     private int directDeviceCode;
 
+    /**
+     * How long the answer of a read request is reused for the same request (milliseconds, 0 turns it off). Several clients
+     * (the web console, the live view, a shared capture client) often read the same list or display within a moment; the
+     * later ones get the answer of the first instead of asking the PLC again. This only applies between different
+     * requesters: each requester gets a kept answer once, whoever asks the same question again is asked fresh. Any write or command drops all
+     * kept answers.
+     */
+    private static final long READ_CACHE_NANOS = TimeUnit.MILLISECONDS.toNanos(Math.max(0, Long.getLong("plcdock.read-cache-millis", 1000L)));
+    private static final int READ_CACHE_LIMIT = 256;
+    private static final int DISPLAY_OPEN_COMMAND = 0x0e;
+    private static final int DISPLAY_CLOSE_COMMAND = 0x0f;
+    private record KeptAnswer(byte[] frame, long nanos, java.util.Set<Object> seen) {}
+    /** A complete display read: the answer to the opening request and the continuation blocks after it. */
+    private record KeptDisplay(java.util.List<byte[]> frames, long nanos, java.util.Set<Object> seen) {}
+    /** A display read that is being replayed to a client: the blocks it gets next. */
+    private static final class Replay {
+        final java.util.List<byte[]> frames;
+        final Object requester;
+        int next = 1;
+        Replay(java.util.List<byte[]> frames, Object requester) {
+            this.frames = frames;
+            this.requester = requester;
+        }
+    }
+    private final java.util.Map<java.nio.ByteBuffer, KeptAnswer> keptAnswers = new java.util.HashMap<>();
+    private final java.util.Map<java.nio.ByteBuffer, KeptDisplay> keptDisplays = new java.util.HashMap<>();
+    private final java.util.Map<Integer, Replay> replays = new java.util.HashMap<>();
+    /** Per NET-ID the display read that is coming in from the PLC right now: its opening request and the blocks so far. */
+    private final java.util.Map<Integer, java.util.List<byte[]>> recordings = new java.util.HashMap<>();
+    private final java.util.Map<Integer, java.nio.ByteBuffer> recordingKeys = new java.util.HashMap<>();
+    private final java.util.Map<Integer, Object> recordingSources = new java.util.HashMap<>();
+    /** The requester of PlcDock's own requests (console, explorer, live view, API); external clients bring their own. */
+    private static final Object OWN_REQUESTS = new Object();
+
     public EasyProtocol(SerialTransport transport) {
         this.transport = Objects.requireNonNull(transport, "transport");
     }
@@ -817,6 +851,11 @@ public final class EasyProtocol {
         int check = checksum(request, 1, frameLength - 1);
         request[frameLength] = (byte) check;
         request[frameLength + 1] = (byte) (check >>> 8);
+        byte[] kept = keptAnswer(request, OWN_REQUESTS);
+        if (kept != null) {
+            return kept;
+        }
+        beforeSending(request);
         transport.write(request, 0, request.length);
 
         byte[] header = readResponseHeader();
@@ -830,14 +869,203 @@ public final class EasyProtocol {
         if (frame[2] != 0) {
             throw new DeviceException(unsigned(frame[4]));
         }
+        keepAnswer(request, frame, OWN_REQUESTS);
         return frame;
+    }
+
+    private static int modeOf(byte[] request) {
+        return (request[2] & 0xff) >> 5;
+    }
+
+    /** The display session belongs to the NET-ID; the directly attached controller is NET-ID 0 for some clients and 1 for PlcDock. */
+    private static int displaySlot(byte[] request) {
+        int net = request[2] & 0x0f;
+        return net == 0 ? 1 : net;
+    }
+
+    /** The key of a display read: the request without its NET-ID spelling and checksum, so NET-ID 0 and 1 share one. */
+    private static java.nio.ByteBuffer displayKey(byte[] request) {
+        byte[] key = new byte[request.length - 4];
+        key[0] = request[1];
+        key[1] = (byte) ((request[2] & 0xf0) | displaySlot(request));
+        System.arraycopy(request, 4, key, 2, request.length - 6);
+        return java.nio.ByteBuffer.wrap(key);
+    }
+
+    private static boolean displayOpen(byte[] request) {
+        return modeOf(request) == READ_MODE && unsigned(request[4]) == DISPLAY_OPEN_COMMAND;
+    }
+
+    /** The request is one that the kept answers may serve: it is long enough, not a retry and not the identification. */
+    private static boolean keepable(byte[] request) {
+        return request.length >= 7 && (request[2] & RETRY_FLAG) == 0 && unsigned(request[4]) != IDENTIFY_COMMAND;
+    }
+
+    /**
+     * The answer kept for this request, or null (a copy: callers may change it). A plain read is answered by its bytes.
+     * A display read is answered as a whole: the opening request gets the first block of a recent read of the same
+     * display, and the continuation requests that follow get the next blocks, as the PLC would hand them out.
+     */
+    private byte[] keptAnswer(byte[] request, Object who) {
+        if (READ_CACHE_NANOS <= 0 || !keepable(request)) {
+            return null;
+        }
+        int mode = modeOf(request);
+        int net = displaySlot(request);
+        if (mode == DISPLAY_CONTINUATION_MODE) {
+            Replay replay = replays.get(net);
+            if (replay == null || !java.util.Objects.equals(replay.requester, who)) {
+                return null;
+            }
+            byte[] frame = replay.frames.get(replay.next++).clone();
+            if (replay.next >= replay.frames.size()) {
+                replays.remove(net);
+            }
+            return frame;
+        }
+        if (mode != READ_MODE) {
+            return null;
+        }
+        if (displayOpen(request)) {
+            java.nio.ByteBuffer shown = displayKey(request);
+            KeptDisplay found = keptDisplays.get(shown);
+            if (found == null) {
+                return null;
+            }
+            if (System.nanoTime() - found.nanos() > READ_CACHE_NANOS) {
+                keptDisplays.remove(shown);
+                return null;
+            }
+            if (!found.seen().add(who)) {
+                return null;
+            }
+            if (found.frames().size() > 1) {
+                replays.put(net, new Replay(found.frames(), who));
+            } else {
+                replays.remove(net);
+            }
+            return found.frames().get(0).clone();
+        }
+        java.nio.ByteBuffer key = java.nio.ByteBuffer.wrap(request);
+        KeptAnswer found = keptAnswers.get(key);
+        if (found == null) {
+            return null;
+        }
+        if (System.nanoTime() - found.nanos() > READ_CACHE_NANOS) {
+            keptAnswers.remove(key);
+            return null;
+        }
+        if (!found.seen().add(who)) {
+            return null;
+        }
+        return found.frame().clone();
+    }
+
+    /** Keeps the answer of the PLC to a read request (only successful ones, with a valid frame). */
+    private void keepAnswer(byte[] request, byte[] frame, Object who) {
+        if (READ_CACHE_NANOS <= 0 || !keepable(request) || frame.length < 6 || frame[2] != 0) {
+            return;
+        }
+        int mode = modeOf(request);
+        int net = displaySlot(request);
+        if (mode == DISPLAY_CONTINUATION_MODE) {
+            java.util.List<byte[]> blocks = recordings.get(net);
+            if (blocks != null) {
+                blocks.add(frame.clone());
+                if (frame[3] == 0) {
+                    finishDisplay(net);
+                } else if (blocks.size() > DISPLAY_MAX_BLOCKS) {
+                    recordings.remove(net);
+                    recordingKeys.remove(net);
+                    recordingSources.remove(net);
+                }
+            }
+            return;
+        }
+        if (mode != READ_MODE) {
+            return;
+        }
+        if (displayOpen(request)) {
+            java.util.List<byte[]> blocks = new ArrayList<>();
+            blocks.add(frame.clone());
+            recordings.put(net, blocks);
+            recordingKeys.put(net, displayKey(request));
+            recordingSources.put(net, who);
+            if (frame[3] == 0) {
+                finishDisplay(net);
+            }
+            return;
+        }
+        if (keptAnswers.size() >= READ_CACHE_LIMIT) {
+            keptAnswers.clear();
+        }
+        keptAnswers.put(java.nio.ByteBuffer.wrap(request.clone()), new KeptAnswer(frame.clone(), System.nanoTime(), new java.util.HashSet<>(java.util.List.of(who))));
+    }
+
+    private void finishDisplay(int net) {
+        java.util.List<byte[]> blocks = recordings.remove(net);
+        java.nio.ByteBuffer key = recordingKeys.remove(net);
+        Object who = recordingSources.remove(net);
+        if (blocks != null && key != null) {
+            keptDisplays.put(key, new KeptDisplay(blocks, System.nanoTime(), new java.util.HashSet<>(java.util.List.of(who))));
+        }
+    }
+
+    /**
+     * Before a request goes to the PLC: anything that is not a read may change what a read returns, so everything kept
+     * goes (opening and closing a display keep it). A display read that starts at the PLC
+     * replaces the replay and the recording of its display.
+     */
+    private void beforeSending(byte[] request) {
+        if (request.length < 5 || unsigned(request[4]) == IDENTIFY_COMMAND) {
+            return;
+        }
+        int mode = modeOf(request);
+        if (mode == DISPLAY_CONTINUATION_MODE) {
+            return;
+        }
+        if (mode != READ_MODE) {
+            // opening and closing a display are commands (mode 2) that change nothing a read returns; a key press is a
+            // write with the same command number and does change the display
+            int command = unsigned(request[4]);
+            boolean displayCommand = mode == COMMAND_MODE && (command == DISPLAY_OPEN_COMMAND || command == DISPLAY_CLOSE_COMMAND);
+            if (!displayCommand) {
+                keptAnswers.clear();
+                keptDisplays.clear();
+                replays.clear();
+                recordings.clear();
+                recordingKeys.clear();
+                recordingSources.clear();
+            }
+            return;
+        }
+        if (displayOpen(request)) {
+            int net = displaySlot(request);
+            replays.remove(net);
+            recordings.remove(net);
+            recordingKeys.remove(net);
+            recordingSources.remove(net);
+        }
     }
 
     /**
      * Forwards one complete request frame of another client (shared capture session) and returns the complete response
      * frame as the device sent it, or null when the device stays silent. The frame is not interpreted.
      */
-    public synchronized byte[] relay(byte[] request) throws IOException {
+    public byte[] relay(byte[] request) throws IOException {
+        return relay(request, "client");
+    }
+
+    /**
+     * As {@link #relay(byte[])}, for the client named {@code client}: a recent answer that another requester caused is
+     * reused, the client's own earlier answers are not.
+     */
+    public synchronized byte[] relay(byte[] request, String client) throws IOException {
+        byte[] kept = keptAnswer(request, client);
+        if (kept != null) {
+            return kept;
+        }
+        beforeSending(request);
         transport.write(request, 0, request.length);
         byte[] header;
         try {
@@ -848,6 +1076,9 @@ public final class EasyProtocol {
         int length = unsigned(header[1]);
         byte[] frame = Arrays.copyOf(header, length + 2);
         readExactly(frame, 2, length);
+        if (length >= 4 && checksum(frame, 1, length - 1) == (unsigned(frame[length]) | unsigned(frame[length + 1]) << 8)) {
+            keepAnswer(request, frame, client);
+        }
         return frame;
     }
 

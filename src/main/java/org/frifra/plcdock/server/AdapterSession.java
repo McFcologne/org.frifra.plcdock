@@ -190,9 +190,9 @@ final class AdapterSession {
         trace("Shared capture session ended");
     }
 
-    /** Forwards the request frame of the external client in turn with PlcDock's own requests (null: no answer). */
-    synchronized byte[] relay(byte[] frame) throws IOException {
-        byte[] answer = exchange(session -> session.relay(frame));
+    /** Forwards the request frame of the external client {@code who} in turn with PlcDock's own requests (null: no answer). */
+    synchronized byte[] relay(byte[] frame, String who) throws IOException {
+        byte[] answer = exchange(session -> session.relay(frame, who));
         observeForeignDisplay(frame, answer);
         return answer;
     }

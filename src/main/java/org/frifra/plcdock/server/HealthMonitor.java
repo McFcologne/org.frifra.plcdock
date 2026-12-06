@@ -192,7 +192,9 @@ final class HealthMonitor {
             }
             nextRun = Instant.now().plus(Duration.ofMinutes(config.intervalMinutes()));
         }
-        runNow();
+        // the schedule only reports the state of the connections: it never connects or asks the PLC itself, because the
+        // adapter allows one connection and a periodic request would keep it occupied
+        runNow(true, false);
     }
 
     /** Results of the last check; a check is run first when there is none or it is older than the given age. */
@@ -200,15 +202,16 @@ final class HealthMonitor {
         List<Result> current = results();
         boolean stale = current.isEmpty() || current.stream()
                 .anyMatch(r -> Duration.between(Instant.parse(r.time()), Instant.now()).compareTo(maxAge) > 0);
-        return stale ? runNow(false) : current;
+        return stale ? runNow(false, true) : current;
     }
 
     /** Checks all PLC connections and reports them when Influx is enabled; returns the fresh results. */
     List<Result> runNow() {
-        return runNow(true);
+        return runNow(true, true);
     }
 
-    private List<Result> runNow(boolean report) {
+    /** {@code active}: ask the PLC (connects if needed); otherwise only the state of the existing connection is reported. */
+    private List<Result> runNow(boolean report, boolean active) {
         List<Result> fresh = new ArrayList<>();
         for (AdapterSession.Info info : registry.listConfigured()) {
             if (info.host().isEmpty()) {
@@ -216,7 +219,7 @@ final class HealthMonitor {
             }
             AdapterSession session = registry.find(info.name().equals(AdapterRegistry.DEFAULT) ? null : info.name());
             if (session != null) {
-                fresh.add(check(info.name(), info.type(), session));
+                fresh.add(active ? check(plcLabel(info.folder(), info.name()), info.type(), session) : passive(info, session));
             }
         }
         Config current = config;
@@ -228,6 +231,35 @@ final class HealthMonitor {
             delivery = post(current, healthLines(fresh));
         }
         return fresh;
+    }
+
+    /** The name that the user gave the PLC (its folder, e.g. "keller") for the plc tag; the internal name when there is none. */
+    static String plcLabel(String folder, String name) {
+        return folder == null || folder.isBlank() ? name : folder;
+    }
+
+    /**
+     * The state of the connection without using it: connected or idle (no connection open, nothing wrong) is ok; a failed
+     * last exchange is reported as it was. No request is sent, so the adapter stays free for other clients.
+     */
+    private Result passive(AdapterSession.Info info, AdapterSession session) {
+        Instant now = Instant.now();
+        String error = session.lastError();
+        boolean failed = !info.connected() && error != null && !error.isEmpty() && !"0".equals(error);
+        String plc = plcLabel(info.folder(), info.name());
+        long uptime = 0;
+        synchronized (this) {
+            if (failed) {
+                healthySince.remove(plc);
+            } else {
+                uptime = Duration.between(healthySince.computeIfAbsent(plc, key -> now), now).toSeconds();
+            }
+        }
+        if (failed) {
+            return new Result(plc, info.type(), false, error.startsWith("TCP connection") ? "unreachable" : "error", 0, 0,
+                    error, now.toString());
+        }
+        return new Result(plc, info.type(), true, info.connected() ? "connected" : "idle", 0, uptime, "", now.toString());
     }
 
     private Result check(String plc, String type, AdapterSession session) {
@@ -326,7 +358,7 @@ final class HealthMonitor {
                          int index, long value, Integer pulseMillis, Boolean changed) {
         MarkerInventory.Inventory inventory = known != null ? known : markers.inventory(adapter.folderName());
         StringBuilder line = new StringBuilder(ELEMENT_MEASUREMENT).append(",plc=")
-                .append(tag(adapter.name())).append(",net=").append(net).append(",object=").append(object)
+                .append(tag(plcLabel(adapter.folderName(), adapter.name()))).append(",net=").append(net).append(",object=").append(object)
                 .append(",index=").append(index).append(",op=").append(op);
         inventory.devices().stream().filter(d -> d.net() == net).findFirst()
                 .filter(d -> !d.name().isEmpty()).ifPresent(d -> line.append(",device=").append(tag(d.name())));
