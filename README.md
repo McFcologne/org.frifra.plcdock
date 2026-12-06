@@ -118,6 +118,10 @@ The console is then at `http://localhost:8083/`. Running without Docker, the fol
 - Report security problems privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
 - Customer project files do not belong in the repository.
 
+## History
+
+PlcDock continues my earlier work: a Delphi service from 2009, extended in 2024 to run several instances, and a .NET rewrite from 2026. [docs/HISTORY.md](docs/HISTORY.md) tells the story.
+
 ## License
 
 PlcDock is licensed under the [Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

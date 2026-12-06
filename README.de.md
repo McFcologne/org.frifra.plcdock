@@ -119,6 +119,10 @@ Die Konsole ist danach unter `http://localhost:8083/` erreichbar. Ohne Docker, z
 - Sicherheitsprobleme bitte wie in [SECURITY.md](SECURITY.md) beschrieben privat melden, nicht als öffentliches Issue.
 - Projektdateien von Kunden gehören nicht ins Repository.
 
+## Geschichte
+
+PlcDock setzt meine früheren Arbeiten fort: einen Delphi-Dienst von 2009, 2024 für mehrere Instanzen erweitert, und eine .NET-Neufassung von 2026. [docs/HISTORY.md](docs/HISTORY.md) erzählt die Geschichte.
+
 ## Lizenz
 
 PlcDock steht unter der [Apache-Lizenz 2.0](LICENSE), siehe auch [NOTICE](NOTICE). Fremdkomponenten behalten ihre Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

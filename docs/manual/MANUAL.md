@@ -1,6 +1,6 @@
 # PlcDock user manual
 
-PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY controllers (easy400 to easy800 and MFD-Titan) behind a serial-to-Ethernet adapter. This manual walks through the window, the views and the settings. All pictures show a demo server with four simulated PLCs (easy800, MFD-Titan, easy700 and easy400) and a synthetic example project; they are made again by `scripts/docs.sh` from the sources of each version. The simulated PLCs and their texts are invented; they show the layouts, not a real installation.
+PlcDock is a gateway, project viewer and live monitor for Eaton/Moeller EASY controllers (easy400 to easy800 and MFD-Titan) behind a serial-to-Ethernet adapter. This manual walks through the window, the views and the settings. Except for those in the [History](#history) chapter, all pictures show a demo server with four simulated PLCs (easy800, MFD-Titan, easy700 and easy400) and a synthetic example project; they are made again by `scripts/docs.sh` from the sources of each version. The simulated PLCs and their texts are invented; they show the layouts, not a real installation.
 
 ## Disclaimer
 
@@ -26,6 +26,30 @@ This manual walks through the installation, every page of the application, opera
 | `<host>:100` to `109` | Capture endpoints for COM port software on another computer, one port per PLC; idle until switched on under Settings → Developer |
 
 The administrator user and password are set in `.env` (`PLCDOCK_ADMIN_USER`, `PLCDOCK_ADMIN_PASSWORD`).
+
+## History
+
+PlcDock continues my earlier work with the same controllers. This chapter tells how it came about, because the older versions are the reason for several things in PlcDock that you will meet in this manual: the `easy.cmd` interface, the console commands and the idea of one folder per controller.
+
+![One idea, four generations](images/history-timeline.svg)
+
+**2005 and 2009: the controller and the Delphi service.** The controller has been in operation since I installed it in 2005, and the software for it probably started then. The oldest version I have found so far is from July 2009 (last changes October 2010); I am still looking for older backups. It is a Delphi program, written as a Windows service with helper programs: a console process that was the only one to use the vendor's EASY_COM library and the serial line, an HTTP task and a Telnet task that handed their commands to it through named pipes, and a small settings program. It already offered `easy.cmd` and the Telnet console. The whole command structure (server tasks, commands such as `show configuration`, `tell`, `load` and `quit`) follows the IBM Domino server, which I knew well as a Principal Certified Lotus Professional in administration and in development. The commands are still the same in PlcDock.
+
+![The settings program of the Delphi version. A reconstruction, not a screenshot: layout, captions and values come from the form file, the original skin is not reproduced and the values are examples.](images/history-delphi-settings.png){width=52%}
+
+![A Telnet session with the Delphi version. A reconstruction, not a recording: the texts come from the string resources of the program, the values are examples.](images/history-delphi-telnet.png){width=72%}
+
+**2010 to 2024: years of operation.** After October 2010 the program stayed as it was until 2024. I kept it running through every Windows Server update.
+
+**2024: several instances.** I extended the Delphi version, still in Delphi 7, so that several instances could be installed side by side. Several controllers that were not networked with each other hung on different COM ports and had to be addressed separately, so each needed its own service with its own COM port and its own HTTP port.
+
+**April 2026: .NET.** The Delphi version had become harder and harder to maintain, and its compatibility could not be guaranteed for much longer, so I used the opportunity to port it quickly with the help of AI to C# on .NET 8 (EasyComServer 2.0.0 of 7 April 2026). It put the idea into one service with several instance blocks, each with its own HTTP and Telnet port and its own COM port, and added the REST API under `/api/v1`, a web console and an installer.
+
+![The web console of the .NET version, rendered from its original files against a simulated server.](images/history-dotnet-console.png)
+
+**Today: PlcDock.** Both earlier versions depended on the vendor library, a Windows machine and the single connection that the serial adapter accepts. PlcDock replaces them: one instance serves several controllers, each below its own folder, it speaks the EASY serial protocol itself, runs on Linux, macOS and Docker, and its capture endpoint lets the vendor software share the adapter. That also saves a Windows license, and since Docker runs anyway, it is the obvious solution. PlcDock servers can be cascaded, and the vendor software can run in parallel on the same port (see [Transparent mode](#transparent-mode-com-port-software-through-plcdock)). The cascade is also a development tool: one PlcDock runs in production, a second one on the development machine uses its capture endpoint as its adapter, and the vendor software is attached to that second instance, so protocols can be recorded on the development machine without touching the production server. The protocol work is not finished, and this is how the last details are still learned. The earlier versions made the first tests of PlcDock possible, before it could share the port.
+
+![The three versions side by side](images/history-architecture.svg)
 
 ## Installing the server with Docker
 
