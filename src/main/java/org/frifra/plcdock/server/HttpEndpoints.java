@@ -97,7 +97,8 @@ final class HttpEndpoints {
         return Map.of("ok", true, "adminConfigured", access.adminConfigured(),
                 "adminUser", access.adminConfigured() ? access.user() : "", "apiAuth", access.apiAuth(),
                 "apiUser", access.apiUserConfigured() ? access.apiUser() : "",
-                "allowedIps", access.allowedIps(), "settingsFile", settings.directory().resolve(SettingsStore.FILE_NAME).toString(),
+                "allowedIps", access.allowedIps(), "trustForwardedFor", access.trustForwardedFor(),
+                "settingsFile", settings.directory().resolve(SettingsStore.FILE_NAME).toString(),
                 "logFolder", settings.directory().resolve("logs").toString());
     }
 
@@ -164,7 +165,7 @@ final class HttpEndpoints {
     @PutMapping(value = "/internal/network", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Map<String, Object>> saveNetwork(@RequestBody JsonNode body) {
         try {
-            access.saveNetwork(lines(body.path("allowedIps")));
+            access.saveNetwork(lines(body.path("allowedIps")), body.path("trustForwardedFor").asBoolean(false));
             return ResponseEntity.ok(state());
         } catch (IOException | IllegalArgumentException failure) {
             return error(400, failure.getMessage());

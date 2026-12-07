@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+- Live log: new, off-by-default option under API access to show the caller's address behind the reverse proxy (`X-Forwarded-For`, falling back to `X-Real-IP`), only trusted from a peer on the IP whitelist; otherwise only the raw peer address is shown, so a direct client cannot fake either header.
+
 ## 0.5.1
 
 - Connection: PlcDock asks the adapter for its RFC 2217 signature when it connects and shows the answer in the status, for example `Connected 192.168.123.100:10100 (PlcDock 0.5.1 via PlcDock 0.5.1)`. A PlcDock capture endpoint answers with its chain, so a cascade is recognised. Adapters that do not answer show nothing. The connection test reports it too.
