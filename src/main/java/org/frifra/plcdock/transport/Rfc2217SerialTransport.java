@@ -20,6 +20,7 @@ public final class Rfc2217SerialTransport implements SerialTransport {
     private static final int SE = 240;
     private static final int BINARY = 0;
     private static final int COM_PORT = 44;
+    private static final int SIGNATURE_REPLY = 100;
     private static final int MAX_CONTROL_BYTES = 512;
 
     private final SerialTransport wire;
@@ -31,8 +32,19 @@ public final class Rfc2217SerialTransport implements SerialTransport {
     private boolean comPortReceive;
     private int expectedReply;
     private byte[] reply;
+    private volatile String peerSignature = "";
+    private final boolean askSignature;
 
     public Rfc2217SerialTransport(SerialTransport wire, int baudRate) throws IOException {
+        this(wire, baudRate, false);
+    }
+
+    /**
+     * Like the plain constructor, and asks for the server signature (RFC 2217 SIGNATURE without data, a read-only query)
+     * when {@code askSignature} is set. The request is not awaited: servers that do not know it answer nothing.
+     */
+    public Rfc2217SerialTransport(SerialTransport wire, int baudRate, boolean askSignature) throws IOException {
+        this.askSignature = askSignature;
         this.wire = Objects.requireNonNull(wire, "wire");
         if (baudRate <= 0) {
             throw new IllegalArgumentException("RFC 2217 requires a positive baud rate");
@@ -52,6 +64,15 @@ public final class Rfc2217SerialTransport implements SerialTransport {
         setOption(5, new byte[] {1});  // No flow control.
         setOption(5, new byte[] {11}); // RTS on.
         setOption(5, new byte[] {9});  // DTR off.
+        if (askSignature) {
+            byte[] request = {(byte) IAC, (byte) SB, COM_PORT, 0, (byte) IAC, (byte) SE};
+            wire.write(request, 0, request.length);
+        }
+    }
+
+    /** What the server answered to the signature query (a PlcDock gives its chain), or an empty text. */
+    public String peerSignature() {
+        return peerSignature;
     }
 
     private void setOption(int command, byte[] value) throws IOException {
@@ -163,6 +184,9 @@ public final class Rfc2217SerialTransport implements SerialTransport {
                     if (option == COM_PORT && data.length > 0 && Byte.toUnsignedInt(data[0]) == expectedReply
                             && expectedReply != 0) {
                         reply = Arrays.copyOfRange(data, 1, data.length);
+                    } else if (option == COM_PORT && data.length > 1 && Byte.toUnsignedInt(data[0]) == SIGNATURE_REPLY) {
+                        String text = new String(data, 1, data.length - 1, java.nio.charset.StandardCharsets.US_ASCII).strip();
+                        peerSignature = text;
                     }
                     return;
                 }

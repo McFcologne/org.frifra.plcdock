@@ -726,6 +726,23 @@ final class CaptureEndpoint {
         zip.closeEntry();
     }
 
+    /** The version of this server from the build information, or development when run from the IDE. */
+    static String version() {
+        try (var in = CaptureEndpoint.class.getResourceAsStream("/META-INF/build-info.properties")) {
+            if (in != null) {
+                var properties = new java.util.Properties();
+                properties.load(in);
+                String value = properties.getProperty("build.version", "").trim();
+                if (!value.isEmpty()) {
+                    return value;
+                }
+            }
+        } catch (IOException ignored) {
+            // fall through
+        }
+        return "development";
+    }
+
     /** Deletes recordings beyond the age or count limit. Files in use are the newest and stay. */
     synchronized void prune() {
         if (!Files.isDirectory(directory) || (keepDays <= 0 && keepFiles <= 0)) {
@@ -944,6 +961,8 @@ final class CaptureEndpoint {
                 note(plcName, log, "client " + who + " <-> PlcDock <-> PLC " + plcName + " (shared)");
                 MockPlc.Mode mode = "raw".equals(session.info().mode()) ? MockPlc.Mode.RAW : MockPlc.Mode.RFC2217;
                 MockPlc relay = new MockPlc(mode);
+                relay.signature(() -> "PlcDock " + version()
+                        + (session.peerSignature().isEmpty() ? "" : " via " + session.peerSignature()));
                 relay.tap((direction, data, length) -> record(plcName, log, 'c',
                         (System.nanoTime() - started) / 1_000_000, direction, data, length));
                 relay.relay(frame -> {

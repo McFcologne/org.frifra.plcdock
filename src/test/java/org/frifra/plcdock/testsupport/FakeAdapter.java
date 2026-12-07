@@ -36,6 +36,8 @@ public final class FakeAdapter implements AutoCloseable {
     public byte[] markerImage() { return plc.markerImage(); }
     public void corruptNextResponse() { plc.corruptNextResponse(); }
     public void refuseComPort() { plc.refuseComPort(); }
+    /** The answer to a PlcDock client's signature request, like a PlcDock capture endpoint gives. */
+    public void signature(String value) { plc.signature(() -> value); }
     public void garbageBeforeResponse(byte... garbage) { plc.garbageBeforeResponse(garbage); }
     public void setClock(int hour, int minute, int day, int month, int year) { plc.setClock(hour, minute, day, month, year); }
     public void setDeviceCode(int code) { plc.setDeviceCode(code); }

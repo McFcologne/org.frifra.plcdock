@@ -60,6 +60,8 @@ public final class MockPlc {
     private volatile boolean refuseComPort;
     private volatile boolean adapterGreeting;
     private volatile boolean lenient;
+    /** Answers the RFC 2217 signature query (option 0); an empty text announces nothing. */
+    private volatile java.util.function.Supplier<String> signature = () -> "";
     private volatile Tap tap;
     /** When set, complete request frames are passed on (shared capture session) instead of answered by the simulation. */
     private volatile java.util.function.Function<byte[], byte[]> relay;
@@ -124,6 +126,8 @@ public final class MockPlc {
     public void family3000(boolean value) { family3000 = value; }
     /** 16 (answers the marker size probe) or 12 bytes of marker image on the classic family. */
     public void markerSize(int bytes) { markerSize = bytes; }
+    /** The signature to answer to the query, for example PlcDock 0.5.1; empty announces nothing. */
+    public void signature(java.util.function.Supplier<String> value) { signature = value == null ? () -> "" : value; }
     /** A node behind the easyNet that answers the identification with error 6, like the oldest nodes. */
     public void oldNode(boolean value) { oldNode = value; }
 
@@ -207,6 +211,13 @@ public final class MockPlc {
         StringBuilder text = new StringBuilder("option " + option + ":");
         for (byte v : value) text.append(String.format(" %02x", v));
         serialOptions.add(text.toString());
+        if (option == 0 && value.length == 0) {
+            // Signature query (RFC 2217): answered with the chain of this PlcDock, if there is one.
+            String chain = signature.get();
+            if (!chain.isEmpty()) {
+                value = chain.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            }
+        }
         ByteArrayOutputStream reply = new ByteArrayOutputStream();
         reply.write(new byte[] {(byte) IAC, (byte) SB, COM_PORT, (byte) (100 + option)});
         for (byte v : value) { reply.write(v); if ((v & 0xff) == IAC) reply.write(IAC); }

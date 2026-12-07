@@ -113,7 +113,11 @@ final class CommandProcessor {
             case "getlastsystemerror" -> OK + adapter.lastError();
             case "test_tcp" -> {
                 adapter.open(0);
-                yield OK + "TCP connected to " + adapter.endpoint();
+                String chain = adapter.detectCascade();
+                yield OK + "TCP connected to " + adapter.endpoint()
+                        + (chain.isEmpty() ? ""
+                                : chain.startsWith("PlcDock") ? " (the adapter is " + chain + ", a cascade)"
+                                : " (the adapter reports: " + chain + ")");
             }
             case "identify" -> OK + "EASY device " + adapter.identify();
             case "getcurrent_baudrate" -> OK + adapter.baudRate();

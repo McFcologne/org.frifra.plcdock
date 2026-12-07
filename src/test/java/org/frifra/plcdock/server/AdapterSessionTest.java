@@ -32,6 +32,35 @@ class AdapterSessionTest {
     }
 
     @Test
+    void recognisesAnotherPlcDockBySignature() throws Exception {
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RFC2217)) {
+            adapter.signature("PlcDock 9.9");
+            AdapterSession session = session(adapter, "auto");
+            assertEquals(0x0204, session.identify());
+            assertEquals("PlcDock 9.9", session.peerSignature());
+            session.close();
+        }
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RFC2217)) {
+            adapter.signature("PlcDock 9.9");
+            AdapterSession session = session(adapter, "auto");
+            assertEquals("PlcDock 9.9", session.detectCascade());
+            session.close();
+        }
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RFC2217)) {
+            adapter.signature("EXSYS EX-1311");
+            AdapterSession session = session(adapter, "auto");
+            assertEquals("EXSYS EX-1311", session.detectCascade());
+            session.close();
+        }
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RFC2217)) {
+            AdapterSession session = session(adapter, "auto");
+            assertEquals(0x0204, session.identify());
+            assertEquals("", session.peerSignature());
+            session.close();
+        }
+    }
+
+    @Test
     void autoModeFallsBackToRawForAPlainAdapter() throws Exception {
         try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RAW)) {
             AdapterSession session = session(adapter, "auto");
