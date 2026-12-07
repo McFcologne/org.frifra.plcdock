@@ -3154,6 +3154,8 @@ function startBits(page) {
   let failures = 0;
   async function loop() {
     if (run !== displayRun) return;
+    // a hidden browser tab reads nothing: the serial line is shared, and the view is not seen
+    if (document.hidden) { displayTimer = setTimeout(loop, 1000); return; }
     let ok = false;
     try {
       const rows = await fetchObjectValues(base(), readNet, page.object, page.direct ? own : 0);
@@ -3188,6 +3190,8 @@ function startDisplay() {
   let pCycle = 0;
   async function loop() {
     if (run !== displayRun) return;
+    // a hidden browser tab reads nothing: the serial line is shared, and the display is not seen
+    if (document.hidden) { displayTimer = setTimeout(loop, 1000); return; }
     let ok = false;
     try {
       const display = await readDisplayOf(net);
