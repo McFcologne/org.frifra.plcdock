@@ -128,6 +128,31 @@ final class AdapterSession {
         folder = value;
     }
 
+    /** What the adapter reported to the signature query (a PlcDock gives its chain), the last known one, or an empty text. */
+    String peerSignature() {
+        Rfc2217SerialTransport serial = rfcTransport;
+        String live = serial == null ? "" : serial.peerSignature();
+        if (!live.isEmpty()) {
+            peerSignature = live;
+        }
+        return peerSignature;
+    }
+
+    /** Negotiates with the adapter (RFC 2217 only) so that it can report its signature; failures are not errors here. */
+    synchronized String detectCascade() {
+        if (transportMode.equals("raw") || mock || mockBackend != null) {
+            return "";
+        }
+        try {
+            if (!initialized) {
+                exchange(EasyProtocol::identify);
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // The connection test itself succeeded; the signature may still have arrived.
+        }
+        return peerSignature();
+    }
+
     Info info() {
         return new Info(name, comPort, host, port, transportMode, baudRate, idleTimeoutSeconds, readTimeout,
                 transport != null, status(), folderName(), lastError, type, mock);
@@ -166,7 +191,11 @@ final class AdapterSession {
         if (sharedClients > 0) {
             return "Shared with an external client " + String.join(", ", sharedWho) + " " + endpoint();
         }
-        return (transport == null ? "Disconnected " : "Connected ") + endpoint();
+        if (transport == null) {
+            return "Disconnected " + endpoint();
+        }
+        String peer = peerSignature();
+        return "Connected " + endpoint() + (peer.isEmpty() ? "" : " (" + peer + ")");
     }
 
     /** A shared session: PlcDock keeps the adapter, an external client is relayed through {@link #relay} in turn with PlcDock's own requests. */
@@ -361,6 +390,9 @@ final class AdapterSession {
             trace(message);
         }
     }
+
+    private volatile String peerSignature = "";
+    private volatile Rfc2217SerialTransport rfcTransport;
 
     private void trace(String message) {
         if (!tracing) {
@@ -592,7 +624,9 @@ final class AdapterSession {
         } else {
             trace("RFC 2217 negotiation");
             try {
-                protocol = new EasyProtocol(new Rfc2217SerialTransport(transport, baudRate()));
+                Rfc2217SerialTransport serial = new Rfc2217SerialTransport(transport, baudRate(), true);
+                rfcTransport = serial;
+                protocol = new EasyProtocol(serial);
                 trace("RFC 2217 serial settings confirmed");
             } catch (IOException failure) {
                 throw new IOException("RFC 2217 initialization failed: " + failure.getMessage(), failure);
@@ -609,6 +643,9 @@ final class AdapterSession {
         preferRaw = raw;
         initialized = true;
         trace("EASY identified over " + (raw ? "Raw TCP" : "RFC 2217"));
+        if (!peerSignature().isEmpty()) {
+            trace("The adapter reports itself as " + peerSignature());
+        }
     }
 
     private void ensureConnected() throws IOException {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Connection: PlcDock asks the adapter for its RFC 2217 signature when it connects and shows the answer in the status, for example `Connected 192.168.123.100:10100 (PlcDock 0.5.1 via PlcDock 0.5.1)`. A PlcDock capture endpoint answers with its chain, so a cascade is recognised. Adapters that do not answer show nothing. The connection test reports it too.
+
 ## 0.5.0
 
 PlcDock jumps from 0.1.0 to 0.5.0. The versions 0.2.0 to 0.4.0 were planned but never published: GitHub refuses to create the tag `v0.2.0` (a tag name that an immutable release has used cannot be used again; pushing it fails with GH013, a support ticket is open), and the following steps were built on it. Their changes are listed below under the number each step was meant to have, and all of them are part of this release.

@@ -25,6 +25,9 @@ if [ -n "${DOCS_VERSION:-}" ]; then
     version=$DOCS_VERSION
 elif [ -n "${PLCDOCK_VERSION:-}" ]; then
     version=$PLCDOCK_VERSION
+elif changelog=$(sed -n -E 's/^## ([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' CHANGELOG.md | head -n 1) && [ -n "$changelog" ]; then
+    # The newest CHANGELOG section is the version being prepared, also before its tag exists.
+    version=$changelog
 else
     # The project's version script is the source of truth. Commit distance and hash are useful for
     # development artifacts but would make committed documentation pictures non-reproducible.

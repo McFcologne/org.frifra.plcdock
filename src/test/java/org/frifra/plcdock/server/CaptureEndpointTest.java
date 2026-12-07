@@ -589,4 +589,22 @@ class CaptureEndpointTest {
             endpoint.stop();
         }
     }
+
+    @Test
+    void anotherPlcDockRecognisesTheEndpointAsACascade() throws Exception {
+        try (FakeAdapter adapter = new FakeAdapter(FakeAdapter.Mode.RFC2217)) {
+            AdapterSession first = new AdapterSession("default", 0, "127.0.0.1", adapter.port(), "auto", 9600, 2000, 1000, 0, false);
+            int port = freePort();
+            CaptureEndpoint endpoint = endpoint(first, true, port);
+            AdapterSession second = new AdapterSession("cascade", 0, "127.0.0.1", port, "auto", 9600, 2000, 1000, 0, false);
+            try {
+                assertEquals(0x0204, second.identify());
+                assertTrue(second.peerSignature().startsWith("PlcDock "), second.peerSignature());
+            } finally {
+                second.close();
+                endpoint.stop();
+                first.close();
+            }
+        }
+    }
 }
