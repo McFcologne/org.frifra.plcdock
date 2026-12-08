@@ -16,7 +16,7 @@ import java.io.IOException;
 @Service
 final class AccessControl {
     private record Stored(String user, String passwordHash, boolean apiAuth, java.util.List<String> allowedIps,
-                          String apiUser, String apiPasswordHash) {
+                          String apiUser, String apiPasswordHash, boolean trustForwardedFor) {
         Stored {
             allowedIps = allowedIps == null ? java.util.List.of() : java.util.List.copyOf(allowedIps);
         }
@@ -27,7 +27,7 @@ final class AccessControl {
     private final ObjectMapper mapper;
     private final PasswordEncoder encoder;
     private final SettingsStore store;
-    private Stored stored = new Stored(null, null, false, null, null, null);
+    private Stored stored = new Stored(null, null, false, null, null, null, false);
 
     /**
      * With {@code plcdock.admin-password} (environment PLCDOCK_ADMIN_PASSWORD, for containers) and no administrator
@@ -52,7 +52,7 @@ final class AccessControl {
     /** Takes over the security section of the settings store, for example after an import. */
     synchronized void reload() throws IOException {
         var section = store.section("security");
-        stored = section == null ? new Stored(null, null, false, null, null, null)
+        stored = section == null ? new Stored(null, null, false, null, null, null, false)
                 : mapper.treeToValue(section, Stored.class);
     }
 
@@ -88,7 +88,7 @@ final class AccessControl {
         }
         LOG.info("API Basic Auth {}", enabled ? "on" : "off");
         write(new Stored(stored.user(), stored.passwordHash(), enabled, stored.allowedIps(),
-                stored.apiUser(), stored.apiPasswordHash()));
+                stored.apiUser(), stored.apiPasswordHash(), stored.trustForwardedFor()));
     }
 
     synchronized boolean apiUserConfigured() {
@@ -109,7 +109,7 @@ final class AccessControl {
         if (name.isEmpty()) {
             LOG.info("Separate API account removed");
             write(new Stored(stored.user(), stored.passwordHash(), stored.apiAuth() && adminConfigured(),
-                    stored.allowedIps(), null, null));
+                    stored.allowedIps(), null, null, stored.trustForwardedFor()));
             return;
         }
         if (name.length() > 64 || name.contains(":")) {
@@ -129,7 +129,7 @@ final class AccessControl {
         }
         LOG.info("API account '{}' saved", name);
         write(new Stored(stored.user(), stored.passwordHash(), stored.apiAuth(), stored.allowedIps(),
-                name, hash));
+                name, hash, stored.trustForwardedFor()));
     }
 
     synchronized void save(String user, String password, boolean apiAuth) throws IOException {
@@ -151,13 +151,13 @@ final class AccessControl {
         }
         LOG.info("Administrator '{}' saved, API Basic Auth {}", name, apiAuth ? "on" : "off");
         write(new Stored(name, hash, apiAuth, stored.allowedIps(),
-                stored.apiUser(), stored.apiPasswordHash()));
+                stored.apiUser(), stored.apiPasswordHash(), stored.trustForwardedFor()));
     }
 
     synchronized void remove() throws IOException {
         LOG.warn("Administrator removed");
         write(new Stored(null, null, apiUserConfigured() && stored.apiAuth(), stored.allowedIps(),
-                stored.apiUser(), stored.apiPasswordHash()));
+                stored.apiUser(), stored.apiPasswordHash(), stored.trustForwardedFor()));
     }
 
     // ── IP whitelist for API calls ──────────────────────────────────────────────
@@ -166,11 +166,21 @@ final class AccessControl {
         return stored.allowedIps();
     }
 
+    /**
+     * Off by default: whether the live log may trust X-Forwarded-For/X-Real-IP from a peer that is itself on the
+     * whitelist. A reverse proxy's own address changing, or displays reaching in from varying external addresses,
+     * can make that caller address more confusing than the raw peer, so this stays opt-in per installation.
+     */
+    synchronized boolean trustForwardedFor() {
+        return stored.trustForwardedFor();
+    }
+
     /** Saves the whitelist; entries are single addresses, CIDR ranges (10.0.0.0/24) or from-to ranges (10.0.0.1-10.0.0.9). */
-    synchronized void saveNetwork(java.util.List<String> allowed) throws IOException {
-        LOG.info("API IP whitelist saved: {}", allowed);
+    synchronized void saveNetwork(java.util.List<String> allowed, boolean trustForwardedFor) throws IOException {
+        LOG.info("API IP whitelist saved: {}{}", allowed,
+                trustForwardedFor ? " (trusting X-Forwarded-For/X-Real-IP from whitelisted peers)" : "");
         write(new Stored(stored.user(), stored.passwordHash(), stored.apiAuth(), clean(allowed),
-                stored.apiUser(), stored.apiPasswordHash()));
+                stored.apiUser(), stored.apiPasswordHash(), trustForwardedFor));
     }
 
     /** Checks and trims a list of whitelist entries (also used for the capture endpoint). */
