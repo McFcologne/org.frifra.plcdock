@@ -111,9 +111,7 @@
             <label class="field wide"><span>Allowed addresses (IP whitelist)</span><textarea id="n-allowed" rows="4" spellcheck="false" placeholder="192.168.1.0/24"></textarea></label>
           </div>
           <p class="note" data-i18n>Whitelist: one entry per line, a single address (<code>192.168.1.20</code>) or a range (<code>192.168.1.0/24</code> or <code>192.168.1.10-192.168.1.20</code>). Empty = every address.
-            The console of a signed-in administrator is not affected. An <code>X-Forwarded-For</code> header is checked too: behind a reverse proxy, add the proxy's address as well; every address in the header must be allowed.</p>
-          <label class="check"><input type="checkbox" id="n-trust-forwarded"><span data-i18n>Show the caller's address behind the reverse proxy in the live log (<code>X-Forwarded-For</code>/<code>X-Real-IP</code>), only trusted from a peer on the whitelist above</span></label>
-          <p class="note" data-i18n>Off by default: with displays reaching in through a reverse proxy whose external address keeps changing, the raw peer is often the clearer value for the log.</p>
+            The console of a signed-in administrator is not affected. Behind a reverse proxy, add the proxy's own address too: PlcDock then also checks the <code>X-Forwarded-For</code>/<code>X-Real-IP</code> address it sends against this same whitelist, and shows that address (not the proxy's) in the live log.</p>
           <div class="actions">
             <button class="btn primary" onclick="saveApi()">Save</button>
             <span class="toast" id="n-toast"></span>

@@ -10,9 +10,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Remembers the caller's address for the live log: the peer, plus the X-Forwarded-For chain or X-Real-IP if one
- * was sent, the peer itself is a whitelisted reverse proxy, and the option to trust that is switched on. Without
- * that, a direct client could fake either header to show up in the log as someone else.
+ * Remembers the caller's address for the live log: the peer, or its X-Forwarded-For/X-Real-IP address if one was
+ * sent and both the peer and that forwarded address are on the API whitelist. Without the forwarded address also
+ * being whitelisted, a direct client could fake either header to show up in the log as someone else.
  */
 @Component
 final class SourceFilter extends OncePerRequestFilter {
