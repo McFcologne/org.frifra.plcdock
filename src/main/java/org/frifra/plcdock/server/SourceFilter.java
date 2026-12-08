@@ -26,41 +26,12 @@ final class SourceFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String peer = request.getRemoteAddr();
-        String resolved = trustedProxy(peer) ? forwardedBy(request) : null;
-        ActivityLog.SOURCE.set(resolved == null ? peer : resolved + " via " + peer);
+        String resolved = accessControl.effectiveAddress(request);
+        ActivityLog.SOURCE.set(resolved.equals(peer) ? peer : resolved + " via " + peer);
         try {
             chain.doFilter(request, response);
         } finally {
             ActivityLog.SOURCE.remove();
         }
-    }
-
-    /**
-     * Only trusts X-Forwarded-For/X-Real-IP when the option is switched on and the peer itself is on the
-     * IP whitelist (a reverse proxy); an empty whitelist trusts none. Off by default.
-     */
-    private boolean trustedProxy(String peer) {
-        if (!accessControl.trustForwardedFor()) {
-            return false;
-        }
-        var allowed = accessControl.allowedIps();
-        if (allowed.isEmpty()) {
-            return false;
-        }
-        try {
-            return AccessControl.matches(allowed, java.net.InetAddress.getByName(peer));
-        } catch (java.net.UnknownHostException invalid) {
-            return false;
-        }
-    }
-
-    private static String forwardedBy(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String first = forwarded.split(",")[0].strip();
-            return first.length() > 100 ? first.substring(0, 100) : first;
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        return realIp != null && !realIp.isBlank() ? realIp.strip() : null;
     }
 }

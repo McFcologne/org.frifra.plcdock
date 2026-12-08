@@ -243,26 +243,51 @@ final class AccessControl {
         return stored.allowedIps().isEmpty() || matches(stored.allowedIps(), address);
     }
 
+    /**
+     * True if no whitelist is set or the caller's effective address (see {@link #effectiveAddress}) is on it.
+     * Once the peer itself is trusted, only that one resolved address has to match, not also every hop
+     * of X-Forwarded-For: a whitelisted reverse proxy is trusted to report the real client truthfully.
+     */
     synchronized boolean ipAllowed(jakarta.servlet.http.HttpServletRequest request) {
         if (stored.allowedIps().isEmpty()) {
             return true;
         }
         try {
-            if (!matches(stored.allowedIps(), java.net.InetAddress.getByName(request.getRemoteAddr()))) {
-                return false;
-            }
-            String header = request.getHeader("X-Forwarded-For");
-            if (header != null) {
-                for (String hop : header.split(",")) {
-                    if (!matches(stored.allowedIps(), java.net.InetAddress.getByName(hop.trim()))) {
-                        return false;
-                    }
-                }
-            }
-            return true;
+            return matches(stored.allowedIps(), java.net.InetAddress.getByName(effectiveAddress(request)));
         } catch (java.net.UnknownHostException invalid) {
             return false;
         }
+    }
+
+    /**
+     * The address to treat as the caller's: the peer, unless the option is on and the peer itself is a
+     * whitelisted reverse proxy, in which case its X-Forwarded-For (or X-Real-IP) is used instead. Used both
+     * to label the live log's source and, here, to decide whether an address is allowed.
+     */
+    synchronized String effectiveAddress(jakarta.servlet.http.HttpServletRequest request) {
+        String peer = request.getRemoteAddr();
+        if (!stored.trustForwardedFor() || stored.allowedIps().isEmpty()) {
+            return peer;
+        }
+        try {
+            if (!matches(stored.allowedIps(), java.net.InetAddress.getByName(peer))) {
+                return peer;
+            }
+        } catch (java.net.UnknownHostException invalid) {
+            return peer;
+        }
+        String forwarded = forwardedBy(request);
+        return forwarded != null ? forwarded : peer;
+    }
+
+    private static String forwardedBy(jakarta.servlet.http.HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String first = forwarded.split(",")[0].strip();
+            return first.length() > 100 ? first.substring(0, 100) : first;
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        return realIp != null && !realIp.isBlank() ? realIp.strip() : null;
     }
 
     private void write(Stored value) throws IOException {
