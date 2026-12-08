@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Explorer: the display, the bit images and the value pages are no longer read while the browser tab is hidden. They continue when the tab is shown again.
+
 ## 0.5.1
 
 - Connection: PlcDock asks the adapter for its RFC 2217 signature when it connects and shows the answer in the status, for example `Connected 192.168.123.100:10100 (PlcDock 0.5.1 via PlcDock 0.5.1)`. A PlcDock capture endpoint answers with its chain, so a cascade is recognised. Adapters that do not answer show nothing. The connection test reports it too.
