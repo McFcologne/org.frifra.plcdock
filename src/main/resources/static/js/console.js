@@ -9,6 +9,7 @@ function rememberedChoice(key) {
   try { return localStorage.getItem('plcdock-' + key); } catch (error) { return null; }
 }
 let cmdHistory = [];
+let historyPlcs = null;
 
 let histIdx = -1;
 let cmdCount = 0;
@@ -44,29 +45,173 @@ const markerCaches = {};
 let savedActions = {};
 let projectMeta = null;
 
-function describeCommand(cmd, folder) {
-  const m = /^\s*(?:read_operand|(?:read|write)_object_value)\s+(\d+)\s+(\d+)\s+(\d+)(?:\s+\d+\s+(\S+))?/i.exec(cmd || '');
-  const cache = markerCaches[folder || ''];
-  if (!m || !cache) return '';
+// plain words for commands without an address
+const VERB_TEXTS = {
+  'close_comport': { text: 'Close the COM port' },
+  'open_comport': { text: 'Open the COM port' },
+  'read_clock': { text: 'Read the clock', net: true },
+  'show connections': { text: 'List the connections' },
+  'show server': { text: 'Show the server settings' },
+  'getlastsystemerror': { text: 'Read the last system error' },
+  'help': { text: 'List the commands' },
+  'mc_closeall': { text: 'Close all connections' },
+};
+
+// What a command does and where it goes, for the card that opens over a console line or a history entry.
+function commandInfo(cmd, folder) {
+  cmd = String(cmd || '').trim();
+  const m = /^\s*(?:read_operand|(?:read|write)_object_value)\s+(\d+)\s+(\d+)\s+(\d+)(?:\s+\d+\s+(\S+))?/i.exec(cmd);
+  // without an imported project there are no names; the card then still says what the command addresses
+  const cache = markerCaches[folder || ''] || { names: {}, devices: [] };
+  // a directly attached controller is NET-ID 0 in the project and is addressed as 1 or 0
+  const direct = cache.devices.length === 1 && cache.devices[0].net === 0;
+  const projectNet = net => direct && (net === '0' || net === '1') ? '0' : net;
+  const deviceOf = net => {
+    const key = projectNet(net);
+    const name = (cache.devices.find(d => String(d.net) === key) || {}).name || cache.names['d.' + key];
+    return name ? name + ' · NET-ID ' + net : 'NET-ID ' + net;
+  };
+  // device, COM port and PLC the command goes to
+  const adapter = adapters.find(a => (a.folder || '') === (folder || ''));
+  const rows = net => [
+    net ? ['cpu', t('Device'), deviceOf(net)] : null,
+    adapter && adapter.com > 0 ? ['plug', t('COM port'), 'COM' + adapter.com] : null,
+    ['plc', t('PLC'), folderLabel({ folder })],
+  ].filter(Boolean);
+  if (!m) {
+    const verb = /^\s*(\S+(?:\s+(?:connections|server))?)\s*(\d*)/i.exec(cmd);
+    const known = verb && VERB_TEXTS[verb[1].toLowerCase()];
+    return { title: known ? t(known.text) : cmd, action: '', rows: rows(known && known.net && verb[2] ? verb[2] : '') };
+  }
   const [, net, obj, index, data] = m;
-  const name = cache.names[net + '.' + obj + '.' + index];
-  const device = (cache.devices.find(d => String(d.net) === net) || {}).name || cache.names['d.' + net];
-  if (!name && !device) return '';
-  const what = [device, (obj === '4' ? 'M' + index : obj + '.' + index) + (name ? ' ' + name : '')].filter(Boolean).join(' \u00b7 ');
+  const name = cache.names[projectNet(net) + '.' + obj + '.' + index];
+  const title = (obj === '4' ? 'M' + index : obj + '.' + index) + (name ? ' ' + name : '');
   // WRITE_OBJECT_VALUE: 1 or 0, or first|second|ms for a pulse
   const pulse = /^(\d+)\|(\d+)\|(\d+)$/.exec(data || '');
   const action = pulse ? t('Pulse {0} ms', pulse[3]) : data === '1' ? t('On') : data === '0' ? t('Off') : '';
-  return action ? what + ' \u2192 ' + action : what;
+  return { title, action, rows: rows(net) };
 }
 
-function applyCommandTitles() {
-  document.querySelectorAll('#output .line-cmd[data-cmd], #output .log-row.cmd[data-cmd]').forEach(el => {
-    el.title = describeCommand(el.dataset.cmd, el.dataset.folder);
-  });
-  document.querySelectorAll('#history-list li[data-cmd]').forEach(li => {
-    li.title = describeCommand(li.dataset.cmd, li.dataset.folder);
-  });
+// The elements with a command (console lines, history entries) open this card on hover. The card sits above the
+// element, or below when there is no room, with an arrow to the pointer. It stays while the pointer is on it, so
+// its button can be used.
+const TIP_ICONS = {
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  plug: '<path d="M9 2v6M15 2v6M7 8h10v4a5 5 0 0 1-10 0zM12 17v5"/>',
+  plc: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+};
+const tipBox = document.createElement('div');
+tipBox.id = 'tip';
+tipBox.setAttribute('role', 'tooltip');
+let tipTarget = null;
+let tipTimer = 0;
+let tipHide = 0;
+let tipX = 0;
+
+function tipInfo(el) {
+  const info = commandInfo(el.dataset.cmd, el.dataset.folder);
+  if (el.dataset.when) info.rows.push(['clock', t('Sent'), el.dataset.when]);
+  if (el.dataset.sender) info.rows.push(['user', t('Sender'), el.dataset.sender]);
+  info.note = el.dataset.note || '';
+  return info;
 }
+
+function tipNode(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function showTip(el) {
+  const info = tipInfo(el);
+  tipBox.replaceChildren();
+  const head = tipNode('div', 'tip-head');
+  head.append(tipNode('strong', 'tip-title', info.title));
+  if (info.action) head.append(tipNode('span', 'tip-action', info.action));
+  const grid = tipNode('div', 'tip-rows');
+  info.rows.forEach(([icon, label, value]) => {
+    const symbol = tipNode('span', 'tip-icon');
+    symbol.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TIP_ICONS[icon] + '</svg>';
+    grid.append(symbol, tipNode('span', 'tip-label', label), tipNode('span', 'tip-value', value));
+  });
+  tipBox.append(head, grid);
+  const foot = tipNode('div', 'tip-foot');
+  foot.append(tipNode('span', 'tip-note', info.note));
+  const actions = tipNode('div', 'tip-actions');
+  const entry = el._entry;
+  if (entry) {
+    const run = tipNode('button', 'tip-curl', '\u25b6 ' + t('Run'));
+    run.type = 'button';
+    const gone = entry.folder == null ? t('Original connection unknown')
+      : entryGone(entry) ? t('Connection {0} is no longer set up', folderLabel(entry)) : '';
+    run.disabled = !!gone;
+    run.title = gone || t('Run on {0}', folderLabel(entry));
+    run.addEventListener('click', () => { hideTip(); replayHistory(entry, run); });
+    actions.append(run);
+  }
+  if (restCall(el.dataset.cmd)) {
+    const curl = tipNode('button', 'tip-curl', 'curl');
+    curl.type = 'button';
+    curl.title = t('Show as curl command (REST API v1)');
+    curl.addEventListener('click', () => { hideTip(); showCurl(el.dataset.cmd); });
+    actions.append(curl);
+  }
+  if (actions.children.length) foot.append(actions);
+  if (info.note || foot.querySelector('button')) tipBox.append(foot);
+  // inside the fullscreen element, or it would be hidden behind it
+  (document.fullscreenElement || document.body).appendChild(tipBox);
+  tipBox.style.left = '0';
+  tipBox.style.top = '0';
+  tipBox.classList.remove('up', 'down');
+  const rect = el.getBoundingClientRect();
+  const box = tipBox.getBoundingClientRect();
+  // the history is at the right edge: its card ends with the entry, the others follow the pointer
+  const wanted = el.closest('#right-panel') ? rect.right - box.width : tipX - 40;
+  const left = Math.max(8, Math.min(wanted, window.innerWidth - box.width - 8));
+  const room = rect.top - 8 - box.height;
+  const above = room >= 8 || rect.top >= window.innerHeight - rect.bottom;
+  tipBox.classList.add(above ? 'up' : 'down');
+  tipBox.style.left = left + 'px';
+  tipBox.style.top = Math.max(8, above ? rect.top - 8 - box.height : rect.bottom + 8) + 'px';
+  tipBox.style.setProperty('--ax', Math.max(14, Math.min(tipX - left - 6, box.width - 26)) + 'px');
+  tipBox.classList.add('show');
+  el.classList.add('tip-on');
+  tipTarget = el;
+}
+
+function hideTip() {
+  clearTimeout(tipTimer);
+  clearTimeout(tipHide);
+  if (tipTarget) tipTarget.classList.remove('tip-on');
+  tipTarget = null;
+  tipBox.classList.remove('show');
+}
+
+function hideTipSoon() {
+  clearTimeout(tipTimer);
+  clearTimeout(tipHide);
+  tipHide = setTimeout(hideTip, 380);
+}
+
+document.addEventListener('mouseover', event => {
+  tipX = event.clientX;
+  if (!event.target.closest || event.target.closest('#tip')) return;
+  const el = event.target.closest('[data-cmd]');
+  if (el && el === tipTarget) { clearTimeout(tipHide); return; }
+  hideTip();
+  if (el) tipTimer = setTimeout(() => showTip(el), 250);
+});
+document.addEventListener('mouseout', event => {
+  const to = event.relatedTarget;
+  const inside = to && to.closest && (to.closest('#tip') || (tipTarget && to.closest('[data-cmd]') === tipTarget));
+  if (!inside && event.target.closest && (event.target.closest('#tip') || event.target.closest('[data-cmd]'))) hideTipSoon();
+});
+tipBox.addEventListener('mouseenter', () => clearTimeout(tipHide));
+['scroll', 'keydown', 'fullscreenchange'].forEach(name => document.addEventListener(name, hideTip, true));
+document.addEventListener('mousedown', event => { if (!event.target.closest || !event.target.closest('#tip')) hideTip(); }, true);
 
 async function refreshMarkerCache(folder) {
   folder = folder || '';
@@ -76,7 +221,6 @@ async function refreshMarkerCache(folder) {
     const j = await r.json();
     if (r.ok && j.ok) {
       markerCaches[folder] = { names: j.names || {}, devices: j.devices || [], actions: j.actions || {}, project: j.project || null };
-      applyCommandTitles();
     }
   } catch (e) { /* hover texts are a convenience */ }
 }
@@ -90,15 +234,6 @@ function appendLine(type, text) {
   if (type === 'cmd') {
     span.dataset.cmd = text.slice(2);
     span.dataset.folder = cfg.folder || '';
-    span.title = describeCommand(span.dataset.cmd, span.dataset.folder);
-  }
-  if (type === 'cmd' && text.startsWith('> ') && restCall(text.slice(2))) {
-    const curl = document.createElement('button');
-    curl.className = 'line-curl';
-    curl.textContent = 'curl';
-    curl.title = t('Show as curl command (REST API v1)');
-    curl.addEventListener('click', () => showCurl(text.slice(2)));
-    span.append(' ', curl);
   }
   out.appendChild(span);
   out.scrollTop = out.scrollHeight;
@@ -116,8 +251,8 @@ function setDot(state, label) {
 
 // Every adapter lives below its own virtual folder, e.g. http://host:8083/name/easy.cmd.
 // The default adapter answers on the root (and optionally below its own folder).
-function base() {
-  return cfg.url + (cfg.folder ? '/' + cfg.folder : '');
+function base(folder = cfg.folder) {
+  return cfg.url + (folder ? '/' + folder : '');
 }
 
 function showTarget() {
@@ -141,7 +276,13 @@ function applyPlcType() {
 }
 
 function folderLabel(a) {
-  return a.folder ? '/' + a.folder + '/' : '/';
+  return a.folder || t('Default');
+}
+
+// true when the PLC an entry was sent to is no longer set up (unknown while the list is not loaded)
+function entryGone(entry) {
+  return entry.folder != null && adapters.length > 0
+    && !adapters.some(a => (a.folder || '') === (entry.folder || ''));
 }
 
 function selectFolder(folder, showServer = true) {
@@ -182,6 +323,8 @@ async function loadAdapters() {
     appendLine('err', 'ERROR ' + e.message);
     return;
   }
+  historyPlcs = adapters.map(x => x.folder || '').join('|');
+  renderHistory();
   if (!adapters.some(a => a.folder === cfg.folder)) cfg.folder = (adapters.find(a => a.host) || adapters[0] || { folder: '' }).folder;
   renderAdapters();
   showTarget();
@@ -239,7 +382,6 @@ function addLogRow(entry) {
   const row = document.createElement('span');
   const mine = entry.client === CONSOLE_ID;
   row.className = 'log-row ' + entry.kind + (mine ? ' mine' : '');
-  if (mine) row.title = t('Sent from this console');
   const time = document.createElement('span');
   time.className = 't';
   time.textContent = entry.time;
@@ -247,7 +389,7 @@ function addLogRow(entry) {
   if (entry.folder) {
     const folder = document.createElement('span');
     folder.className = 'f';
-    folder.textContent = entry.folder;
+    folder.textContent = entry.folder.replace(/^\/|\/$/g, '') || t('Default');
     row.append(folder);
   }
   if (entry.source && !mine) {
@@ -259,16 +401,10 @@ function addLogRow(entry) {
   if (entry.kind === 'cmd') {
     row.dataset.cmd = entry.text;
     row.dataset.folder = entry.folder ? entry.folder.replace(/^\/|\/$/g, '') : '';
-    row.title = [describeCommand(row.dataset.cmd, row.dataset.folder), row.title].filter(Boolean).join(' - ');
+    row.dataset.when = entry.time;
+    if (mine) row.dataset.note = t('Sent from this console');
+    else if (entry.source) row.dataset.sender = entry.source;
     row.append(document.createTextNode('> ' + entry.text));
-    if (restCall(entry.text)) {
-      const curl = document.createElement('button');
-      curl.className = 'line-curl';
-      curl.textContent = 'curl';
-      curl.title = t('Show as curl command (REST API v1)');
-      curl.addEventListener('click', () => showCurl(entry.text));
-      row.append(' ', curl);
-    }
   } else {
     // the server joins the lines of an answer with " | "
     row.append(document.createTextNode(entry.text.split(' | ').join('\n')));
@@ -487,13 +623,17 @@ async function sendCmd() {
   if (!cmd) return;
   input.value = '';
   histIdx = -1;
-  runCmd(cmd);
+  // "keller show server" sends the command to that PLC without switching the console to it
+  const [first, ...rest] = cmd.split(/\s+/);
+  const target = rest.length && !COMMANDS.includes(first.toLowerCase())
+    ? adapters.find(a => a.folder && a.folder.toLowerCase() === first.toLowerCase()) : null;
+  if (target) runCmd(rest.join(' '), true, false, target.folder);
+  else runCmd(cmd);
 }
 
-async function runCmd(cmd, recordHistory = true, fromSidebar = false) {
+async function runCmd(cmd, recordHistory = true, fromSidebar = false, folder = cfg.folder) {
   if (!cmd) return;
   if (recordHistory) {
-    const folder = cfg.folder;
     cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder);
     cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString() });
     if (cmdHistory.length > 80) cmdHistory.pop();
@@ -515,7 +655,7 @@ async function runCmd(cmd, recordHistory = true, fromSidebar = false) {
   const emit = (type, line, local) => { if (local) appendLine(type, line); shown.push([type, line]); };
 
   try {
-    const res = await apiFetch(base() + '/easy.cmd?' + encodeURIComponent(cmd), {
+    const res = await apiFetch(base(folder) + '/easy.cmd?' + encodeURIComponent(cmd), {
       credentials: 'include',
       headers: { 'X-Console-Client': CONSOLE_ID },
       signal: AbortSignal.timeout(8000)
@@ -587,7 +727,7 @@ function connectionRows(connections) {
   connections.forEach(connection => {
     const parameters = connection.connection || {};
     const state = connection.state || {};
-    const folder = connection.folder ? '/' + connection.folder + '/' : '/';
+    const folder = folderLabel(connection);
     rows.push([folder, connection.name + (connection.mock ? ' (' + t('Mock') + ')' : ''), 'head']);
     if (connection.type) rows.push([t('Type'), connection.type]);
     rows.push([t('Mode'), parameters.mode || '']);
@@ -654,9 +794,22 @@ function restCall(cmd) {
   if (v === 'show' && a[0] === 'connections') return ['GET', '/api/v1/system/connections'];
   if (v === 'getlastsystemerror') return ['GET', '/api/v1/system/error'];
   if (v === 'getcurrent_baudrate') return ['GET', '/api/v1/connection/baudrate'];
+  if (v === 'get_userwaitingtime') return ['GET', '/api/v1/connection/waitingtime'];
+  if (v === 'set_userwaitingtime' && num(a[0])) return ['PUT', '/api/v1/connection/waitingtime', { ms: +a[0] }];
+  if (v === 'open_comport' && a.length >= 2 && a.slice(0, 2).every(num)) {
+    return ['POST', '/api/v1/connection/com', { port: +a[0], baud: +a[1] }];
+  }
+  if (v === 'close_comport') return ['DELETE', '/api/v1/connection/com'];
+  if (v === 'open_ethernetport' && a.length >= 3 && a.slice(1, 3).every(num)) {
+    return ['POST', '/api/v1/connection/ethernet', { ip: a[0], port: +a[1], baud: +a[2], noBaudScan: a[3] === '1' }];
+  }
+  if (v === 'close_ethernetport') return ['DELETE', '/api/v1/connection/ethernet'];
+  if (v === 'test_tcp') return ['GET', '/api/v1/connection/tcp'];
+  if (v === 'identify') return ['GET', '/api/v1/connection/identify'];
   if (v === 'read_clock' && num(a[0])) return ['GET', dev(a[0], '/clock')];
   if ((v === 'start_program' || v === 'stop_program') && num(a[0])) return ['POST', dev(a[0], '/' + v.split('_')[0])];
   if (v === 'lock_device' && num(a[0])) return ['POST', dev(a[0], '/lock')];
+  if (v === 'unlock_device' && num(a[0]) && a[1]) return ['POST', dev(a[0], '/unlock'), { password: 'PASSWORD' }];
   if (v === 'read_operand' && a.length === 3 && a.every(num)) {
     return ['GET', dev(a[0], '/objects/' + a[1] + '/' + a[2] + '/value')];
   }
@@ -709,6 +862,8 @@ async function updateLink(force) {
     const r = await apiFetch(cfg.url + '/api/v1/instances', { signal: AbortSignal.timeout(4000) });
     if (!r.ok) { setDot('err', t('offline')); return; }
     adapters = (await r.json()).instances || adapters;
+    const known = adapters.map(x => x.folder || '').join('|');
+    if (known !== historyPlcs) { historyPlcs = known; renderHistory(); }
     const a = adapters.find(x => x.folder === cfg.folder) || adapters[0];
     if (!a || !a.host) { setDot('', t('not set up')); return; }
     const com = a.com > 0 ? 'COM' + a.com : t('PLC');
@@ -774,49 +929,71 @@ async function clearHistory() {
 }
 
 const namesRequested = new Set();
+function historyAge(timestamp, now) {
+  const minutes = Math.max(0, Math.round((now - timestamp) / 60000));
+  if (minutes < 1) return t('now');
+  if (minutes < 60) return t('{0} min', minutes);
+  return t('{0} h', Math.floor(minutes / 60));
+}
+
+function historyDay(timestamp, now) {
+  const day = new Date(timestamp).setHours(0, 0, 0, 0);
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  if (day === today) return t('Today');
+  if (day === today - 86400000) return t('Yesterday');
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(timestamp);
+}
+
 function renderHistory() {
   const ul = document.getElementById('history-list');
   ul.replaceChildren();
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+  const fullFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+  const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+  const now = Date.now();
   // the hover text needs the names of the PLC an entry was sent to, which is not always the one shown
   new Set(cmdHistory.map(entry => entry.folder || '')).forEach(folder => {
     if (!markerCaches[folder] && !namesRequested.has(folder)) { namesRequested.add(folder); refreshMarkerCache(folder); }
   });
+  let lastDay = null;
   cmdHistory.forEach(entry => {
+    const timestamp = Date.parse(entry.timestamp);
+    const valid = Number.isFinite(timestamp);
+    const day = valid ? historyDay(timestamp, now) : '';
+    if (day !== lastDay) {
+      lastDay = day;
+      if (day) ul.appendChild(Object.assign(document.createElement('li'), { className: 'hist-day', textContent: day }));
+    }
     const li = document.createElement('li');
     const input = document.getElementById('cmd-input');
     const command = document.createElement('span');
     command.className = 'hist-command';
     command.textContent = entry.command;
+    li.append(command);
+    const gone = entryGone(entry);
+    if (entry.folder != null) {
+      li.append(Object.assign(document.createElement('span'), { className: 'hist-tag', textContent: folderLabel(entry) }));
+    }
+    li.classList.toggle('gone', gone);
     const time = document.createElement('time');
     time.className = 'hist-time';
-    const timestamp = Date.parse(entry.timestamp);
-    if (Number.isFinite(timestamp)) {
+    if (valid) {
       time.dateTime = entry.timestamp;
-      time.textContent = dateFormat.format(timestamp);
+      time.textContent = day === t('Today') ? historyAge(timestamp, now) : clockFormat.format(timestamp);
     }
-    const play = document.createElement('button');
-    play.type = 'button';
-    play.className = 'hist-play';
-    play.textContent = '\u25b6';
-    play.disabled = entry.folder == null;
-    play.title = play.disabled ? t('Original connection unknown') : t('Run on {0}', folderLabel(entry));
-    play.setAttribute('aria-label', play.title);
-    play.addEventListener('click', event => {
-      event.stopPropagation();
-      replayHistory(entry, play);
-    });
+    li.append(time);
+    li._entry = entry;
     li.dataset.cmd = entry.command;
     li.dataset.folder = entry.folder || '';
-    li.title = describeCommand(entry.command, entry.folder);
+    li.dataset.note = gone ? t('Connection {0} is no longer set up', folderLabel(entry)) : t('Click to reuse the command');
+    if (valid) li.dataset.when = fullFormat.format(timestamp);
     li.onclick = () => {
       input.value = entry.command;
       input.focus();
     };
-    li.append(time, command, play);
     ul.appendChild(li);
   });
 }
+setInterval(() => { if (!tipTarget) renderHistory(); }, 60000);
 
 document.getElementById('cmd-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') { sendCmd(); return; }
@@ -2413,7 +2590,6 @@ async function loadMarkerNames() {
     stationsChanged();
     showSavedMarkerNames(result.names, result.devices, result.actions, result.project);
     markerCaches[folder || ''] = { names: result.names || {}, devices: result.devices || [], actions: result.actions || {}, project: result.project || null };
-    applyCommandTitles();
     if (document.getElementById('explorer-panel').classList.contains('plan')) loadPlan();
   } catch (error) {
     if (isCurrent()) hint.textContent = t('Could not load marker names') + ': ' + error.message;
@@ -2481,7 +2657,6 @@ async function loadProject(file, upload = true) {
     if (!isCurrent()) return;
     showSavedMarkerNames(result.names, result.devices, result.actions, stored);
     markerCaches[folder || ''] = { names: result.names || {}, devices: result.devices || [], actions: result.actions || {}, project: stored };
-    applyCommandTitles();
     const importStatus = project.commentsReadable
       ? t('{0} operand names imported', Object.keys(names).length)
       : t('No readable easySoft comment table');
