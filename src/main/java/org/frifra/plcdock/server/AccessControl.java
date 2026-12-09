@@ -16,7 +16,7 @@ import java.io.IOException;
 @Service
 final class AccessControl {
     private record Stored(String user, String passwordHash, boolean apiAuth, java.util.List<String> allowedIps,
-                          String apiUser, String apiPasswordHash, boolean trustForwardedFor) {
+                          String apiUser, String apiPasswordHash) {
         Stored {
             allowedIps = allowedIps == null ? java.util.List.of() : java.util.List.copyOf(allowedIps);
         }
@@ -27,7 +27,7 @@ final class AccessControl {
     private final ObjectMapper mapper;
     private final PasswordEncoder encoder;
     private final SettingsStore store;
-    private Stored stored = new Stored(null, null, false, null, null, null, false);
+    private Stored stored = new Stored(null, null, false, null, null, null);
 
     /**
      * With {@code plcdock.admin-password} (environment PLCDOCK_ADMIN_PASSWORD, for containers) and no administrator
@@ -52,7 +52,7 @@ final class AccessControl {
     /** Takes over the security section of the settings store, for example after an import. */
     synchronized void reload() throws IOException {
         var section = store.section("security");
-        stored = section == null ? new Stored(null, null, false, null, null, null, false)
+        stored = section == null ? new Stored(null, null, false, null, null, null)
                 : mapper.treeToValue(section, Stored.class);
     }
 
@@ -88,7 +88,7 @@ final class AccessControl {
         }
         LOG.info("API Basic Auth {}", enabled ? "on" : "off");
         write(new Stored(stored.user(), stored.passwordHash(), enabled, stored.allowedIps(),
-                stored.apiUser(), stored.apiPasswordHash(), stored.trustForwardedFor()));
+                stored.apiUser(), stored.apiPasswordHash()));
     }
 
     synchronized boolean apiUserConfigured() {
@@ -109,7 +109,7 @@ final class AccessControl {
         if (name.isEmpty()) {
             LOG.info("Separate API account removed");
             write(new Stored(stored.user(), stored.passwordHash(), stored.apiAuth() && adminConfigured(),
-                    stored.allowedIps(), null, null, stored.trustForwardedFor()));
+                    stored.allowedIps(), null, null));
             return;
         }
         if (name.length() > 64 || name.contains(":")) {
@@ -129,7 +129,7 @@ final class AccessControl {
         }
         LOG.info("API account '{}' saved", name);
         write(new Stored(stored.user(), stored.passwordHash(), stored.apiAuth(), stored.allowedIps(),
-                name, hash, stored.trustForwardedFor()));
+                name, hash));
     }
 
     synchronized void save(String user, String password, boolean apiAuth) throws IOException {
@@ -151,13 +151,13 @@ final class AccessControl {
         }
         LOG.info("Administrator '{}' saved, API Basic Auth {}", name, apiAuth ? "on" : "off");
         write(new Stored(name, hash, apiAuth, stored.allowedIps(),
-                stored.apiUser(), stored.apiPasswordHash(), stored.trustForwardedFor()));
+                stored.apiUser(), stored.apiPasswordHash()));
     }
 
     synchronized void remove() throws IOException {
         LOG.warn("Administrator removed");
         write(new Stored(null, null, apiUserConfigured() && stored.apiAuth(), stored.allowedIps(),
-                stored.apiUser(), stored.apiPasswordHash(), stored.trustForwardedFor()));
+                stored.apiUser(), stored.apiPasswordHash()));
     }
 
     // ── IP whitelist for API calls ──────────────────────────────────────────────
@@ -166,21 +166,11 @@ final class AccessControl {
         return stored.allowedIps();
     }
 
-    /**
-     * Off by default: whether the live log may trust X-Forwarded-For/X-Real-IP from a peer that is itself on the
-     * whitelist. A reverse proxy's own address changing, or displays reaching in from varying external addresses,
-     * can make that caller address more confusing than the raw peer, so this stays opt-in per installation.
-     */
-    synchronized boolean trustForwardedFor() {
-        return stored.trustForwardedFor();
-    }
-
     /** Saves the whitelist; entries are single addresses, CIDR ranges (10.0.0.0/24) or from-to ranges (10.0.0.1-10.0.0.9). */
-    synchronized void saveNetwork(java.util.List<String> allowed, boolean trustForwardedFor) throws IOException {
-        LOG.info("API IP whitelist saved: {}{}", allowed,
-                trustForwardedFor ? " (trusting X-Forwarded-For/X-Real-IP from whitelisted peers)" : "");
+    synchronized void saveNetwork(java.util.List<String> allowed) throws IOException {
+        LOG.info("API IP whitelist saved: {}", allowed);
         write(new Stored(stored.user(), stored.passwordHash(), stored.apiAuth(), clean(allowed),
-                stored.apiUser(), stored.apiPasswordHash(), trustForwardedFor));
+                stored.apiUser(), stored.apiPasswordHash()));
     }
 
     /** Checks and trims a list of whitelist entries (also used for the capture endpoint). */
@@ -243,6 +233,12 @@ final class AccessControl {
         return stored.allowedIps().isEmpty() || matches(stored.allowedIps(), address);
     }
 
+    /**
+     * True if no whitelist is set. Otherwise two independent layers: the peer itself must always be on the
+     * whitelist (the entrance), and, whenever the caller sends an X-Forwarded-For or X-Real-IP, that address
+     * must be on it too (an added check, not a substitute for the peer one: a direct client cannot talk its
+     * way past the whitelist just by sending either header).
+     */
     synchronized boolean ipAllowed(jakarta.servlet.http.HttpServletRequest request) {
         if (stored.allowedIps().isEmpty()) {
             return true;
@@ -251,18 +247,46 @@ final class AccessControl {
             if (!matches(stored.allowedIps(), java.net.InetAddress.getByName(request.getRemoteAddr()))) {
                 return false;
             }
-            String header = request.getHeader("X-Forwarded-For");
-            if (header != null) {
-                for (String hop : header.split(",")) {
-                    if (!matches(stored.allowedIps(), java.net.InetAddress.getByName(hop.trim()))) {
-                        return false;
-                    }
-                }
-            }
-            return true;
+            String forwarded = forwardedBy(request);
+            return forwarded == null || matches(stored.allowedIps(), java.net.InetAddress.getByName(forwarded));
         } catch (java.net.UnknownHostException invalid) {
             return false;
         }
+    }
+
+    /**
+     * The address to treat as the caller's, for the live log's source label: the peer, unless it is itself
+     * whitelisted and sent an X-Forwarded-For (or X-Real-IP) that is also whitelisted, in which case that
+     * forwarded address is used instead. This mirrors the two layers {@link #ipAllowed} enforces, so the log
+     * never shows a forwarded address that was not itself vetted against the whitelist.
+     */
+    synchronized String effectiveAddress(jakarta.servlet.http.HttpServletRequest request) {
+        String peer = request.getRemoteAddr();
+        if (stored.allowedIps().isEmpty()) {
+            return peer;
+        }
+        try {
+            if (!matches(stored.allowedIps(), java.net.InetAddress.getByName(peer))) {
+                return peer;
+            }
+            String forwarded = forwardedBy(request);
+            if (forwarded != null && matches(stored.allowedIps(), java.net.InetAddress.getByName(forwarded))) {
+                return forwarded;
+            }
+        } catch (java.net.UnknownHostException invalid) {
+            return peer;
+        }
+        return peer;
+    }
+
+    private static String forwardedBy(jakarta.servlet.http.HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String first = forwarded.split(",")[0].strip();
+            return first.length() > 100 ? first.substring(0, 100) : first;
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        return realIp != null && !realIp.isBlank() ? realIp.strip() : null;
     }
 
     private void write(Stored value) throws IOException {

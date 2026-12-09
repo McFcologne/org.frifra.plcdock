@@ -167,7 +167,6 @@ async function loadAdmin() {
   $('a-api-pass').value = '';
   $('a-api-pass-label').textContent = s.apiUser ? t('New API password (empty = unchanged)') : t('API password');
   $('n-allowed').value = (s.allowedIps || []).join('\n');
-  $('n-trust-forwarded').checked = !!s.trustForwardedFor;
   $('a-pass-label').textContent = s.adminConfigured ? t('New password') : t('Password');
   $('a-pass').placeholder = s.adminConfigured ? t('empty = unchanged') : '';
   $('a-remove').disabled = !s.adminConfigured;
@@ -204,7 +203,7 @@ async function saveApi() {
   try {
     await request('PUT', '/internal/api-credentials', { user: $('a-api-user').value, password: $('a-api-pass').value });
     await request('PUT', '/internal/api-auth', { enabled: $('a-api').checked });
-    await request('PUT', '/internal/network', { allowedIps: lines('n-allowed'), trustForwardedFor: $('n-trust-forwarded').checked });
+    await request('PUT', '/internal/network', { allowedIps: lines('n-allowed') });
     say('n-toast', t('Saved'), 'ok');
     await loadAdmin();
   } catch (e) {
