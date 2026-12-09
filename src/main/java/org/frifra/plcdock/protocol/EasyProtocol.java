@@ -779,7 +779,35 @@ public final class EasyProtocol {
 
     private record Device(int directCode, int nodeCode) {}
 
+    /**
+     * Identifies the device at NET-ID. An answer without the code (seen through another PlcDock that has just opened its
+     * COM port) is asked for again after a pause: identification only reads, so nothing is sent twice that matters.
+     */
     private int probe(int netId) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return probeOnce(netId);
+            } catch (IncompleteIdentification incomplete) {
+                if (attempt >= IDENTIFY_ATTEMPTS) {
+                    throw new IOException(incomplete.getMessage(), incomplete);
+                }
+                pause(TimeUnit.MILLISECONDS.toNanos(IDENTIFY_PAUSE_MILLIS * attempt));
+            }
+        }
+    }
+
+    private static final int IDENTIFY_ATTEMPTS = 3;
+    private static final long IDENTIFY_PAUSE_MILLIS = 400;
+
+    private static final class IncompleteIdentification extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        IncompleteIdentification() {
+            super("Incomplete EASY identification response");
+        }
+    }
+
+    private int probeOnce(int netId) throws IOException {
         byte[] data;
         try {
             try {
@@ -803,7 +831,7 @@ public final class EasyProtocol {
             throw failure;
         }
         if (data.length < 2) {
-            throw new IOException("Incomplete EASY identification response");
+            throw new IncompleteIdentification();
         }
         int code = unsigned(data[0]) | unsigned(data[1]) << 8;
         if (code == 0) {

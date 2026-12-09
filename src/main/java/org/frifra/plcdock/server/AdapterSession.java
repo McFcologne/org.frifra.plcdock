@@ -27,6 +27,7 @@ final class AdapterSession {
     private volatile TcpSerialTransport transport;
     private EasyProtocol protocol;
     private boolean initialized;
+    private static final long INIT_RETRY_PAUSE_MS = 700;
     /** Number of external clients that share the adapter through the capture endpoint; . */
     private volatile int sharedClients;
     private final List<String> sharedWho = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -555,7 +556,7 @@ final class AdapterSession {
         ensureConnected();
         try {
             if (!initialized) {
-                initializeConnection();
+                initializeWithRetry();
             }
             T response = operation.run(protocol);
             lastError = "0";
@@ -583,6 +584,33 @@ final class AdapterSession {
                     + failure.getMessage(), failure);
         } finally {
             lastActivityNanos = System.nanoTime();
+        }
+    }
+
+    /**
+     * A remote PlcDock or adapter often opens its COM port on the first request and answers that one
+     * incompletely. Nothing has been sent for the caller yet, so one more attempt on a fresh socket is safe.
+     */
+    private void initializeWithRetry() throws IOException {
+        try {
+            initializeConnection();
+        } catch (EasyProtocol.EasyException rejection) {
+            throw rejection;
+        } catch (IOException firstFailure) {
+            trace("EASY initialization failed: " + firstFailure.getMessage() + " | retrying once");
+            try {
+                close();
+                Thread.sleep(INIT_RETRY_PAUSE_MS);
+                ensureConnected();
+                initializeConnection();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                firstFailure.addSuppressed(interrupted);
+                throw firstFailure;
+            } catch (IOException secondFailure) {
+                secondFailure.addSuppressed(firstFailure);
+                throw secondFailure;
+            }
         }
     }
 

@@ -28,10 +28,16 @@ final class SourceFilter extends OncePerRequestFilter {
         String peer = request.getRemoteAddr();
         String resolved = accessControl.effectiveAddress(request);
         ActivityLog.SOURCE.set(resolved.equals(peer) ? peer : resolved + " via " + peer);
+        // the web console names itself, so its own lines can be told apart in the shared log
+        String console = request.getHeader("X-Console-Client");
+        if (console != null && console.matches("[A-Za-z0-9-]{1,40}")) {
+            ActivityLog.CLIENT.set(console);
+        }
         try {
             chain.doFilter(request, response);
         } finally {
             ActivityLog.SOURCE.remove();
+            ActivityLog.CLIENT.remove();
         }
     }
 }

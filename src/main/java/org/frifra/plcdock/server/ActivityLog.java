@@ -20,7 +20,10 @@ final class ActivityLog {
     /** Caller of the request being handled on this thread (set by {@link SourceFilter} and the telnet listener). */
     static final ThreadLocal<String> SOURCE = new ThreadLocal<>();
 
-    record Entry(long seq, String time, String folder, String source, String kind, String text) {}
+    /** Console that sent the request being handled on this thread (header {@code X-Console-Client}), empty for other callers. */
+    static final ThreadLocal<String> CLIENT = new ThreadLocal<>();
+
+    record Entry(long seq, String time, String folder, String source, String kind, String text, String client) {}
 
     private final Deque<Entry> entries = new ArrayDeque<>();
     private long sequence;
@@ -35,8 +38,9 @@ final class ActivityLog {
         } else {
             LOG.info("[{}] {} {} {}", source == null ? "-" : source, folder, kind, text);
         }
+        String client = CLIENT.get();
         entries.addLast(new Entry(++sequence, LocalTime.now().format(TIME), folder, source == null ? "" : source,
-                kind, text));
+                kind, text, client == null ? "" : client));
     }
 
     synchronized List<Entry> since(long seq) {

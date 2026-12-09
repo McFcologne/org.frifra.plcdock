@@ -24,6 +24,8 @@
 
     <div id="workspace">
       <div id="sidebar">
+        <div class="pane-head"><span class="mark"></span>Commands</div>
+        <div class="side-body">
         <div class="group-label">Server</div>
         <button class="cmd-btn" onclick="runCmd('show server', true, true)">show server</button>
         <button class="cmd-btn" onclick="runCmd('show connections', true, true)">show connections</button>
@@ -65,10 +67,11 @@
           <button class="cmd-btn" onclick="runCmd('show configuration com_idle_timeout', true, true)">show idle timeout</button>
           <button class="cmd-btn" onclick="promptAndRun('set configuration',['com_idle_timeout='])">set idle timeout</button>
         </div>
+        </div>
       </div>
 
       <div id="console-panel">
-        <div id="target-bar"><span class="dot" id="status-dot"></span><span id="dot-label">ready</span><span>&middot;</span>Target <b id="sb-url">—</b><span class="spacer"></span><select id="instance-select" title="PLC of the console"></select></div>
+        <div id="target-bar" class="pane-head"><span class="pane-title">Console</span><span class="dot" id="status-dot"></span><span id="dot-label">ready</span><span>&middot;</span>Target <b id="sb-url">—</b><span class="spacer"></span><select id="instance-select" title="PLC of the console"></select><label class="follow" title="Scroll with new lines"><input type="checkbox" id="log-follow" checked> Follow</label><button type="button" class="btn icon-btn" id="console-full" onclick="toggleConsoleFullscreen()"></button></div>
         <div id="output"></div>
         <section id="editor-panel" hidden aria-label="E60 editor">
           <div class="ed-experimental" role="note"><b>Experimental</b><span>The E60 editor writes only a new copy and has not been verified in easySoft yet. Open the copy in easySoft and check it before it goes anywhere near a PLC.</span></div>
@@ -282,19 +285,8 @@
       <button type="button" class="side-handle" id="handle-right" onclick="toggleSide('right')"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 1.5L3 5l3.5 3.5"/></svg></button>
 
       <div id="right-panel">
-        <div class="rp-tabs">
-          <button class="rp-tab active" onclick="switchTab('log',this)">Live log</button>
-          <button class="rp-tab" onclick="switchTab('history',this)">History</button>
-        </div>
-        <div class="rp-section active" id="tab-log">
-          <div class="rp-tools">
-            <label><input type="checkbox" id="log-follow" checked> Follow</label>
-            <button class="btn" onclick="clearLog()">Clear</button>
-          </div>
-          <ul id="live-log"></ul>
-        </div>
-        <div class="rp-section" id="tab-history">
-          <div class="hist-bar"><button id="hist-clear" class="btn" onclick="clearHistory()">Clear history</button></div>
+        <div class="pane-head history-head"><span class="mark"></span>History<span class="spacer"></span><button type="button" id="hist-clear" class="btn icon-btn" onclick="clearHistory()" title="Clear history" aria-label="Clear history"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></div>
+        <div class="rp-section active" id="tab-history">
           <ul id="history-list"></ul>
         </div>
       </div>

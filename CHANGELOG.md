@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Console: the live log is the only output (one source for all clients), own commands are marked, the console can be maximised, and the history keeps only the commands. A hover card shows what a line does, with the PLC, device and COM port, a button to run a history entry again and one for the curl command (every command that has a REST resource). A command can be sent to another PLC by naming it first (`keller show server`).
+- Connection: the first request over another PlcDock no longer fails when the COM port there opens slowly. The initialization and the identification of a device are repeated, only these reads, never a write.
+
 ## 0.5.2
 
 - Explorer: the display, the bit images and the value pages are no longer read while the browser tab is hidden. They continue when the tab is shown again.
