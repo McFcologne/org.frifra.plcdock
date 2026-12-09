@@ -31,7 +31,7 @@ final class SettingsBackup {
     static final int VERSION = 1;
     static final int MIN_PASSWORD_LENGTH = 8;
     static final Set<String> SECTIONS = Set.of("adapters", "security", "markers", "markerDevices", "e60Comments",
-            "netStations", "influx", "markerActions", "projectFiles");
+            "netStations", "influx", "markerActions", "projectFiles", "macros");
     private static final String KDF = "PBKDF2WithHmacSHA256";
     private static final int ITERATIONS = 600_000;
     private static final int MAX_ITERATIONS = 5_000_000;
@@ -149,7 +149,7 @@ final class SettingsBackup {
         if (security != null) {
             validateSecurity(security);
         }
-        for (String name : List.of("markers", "markerDevices", "e60Comments", "netStations", "influx", "markerActions", "projectFiles")) {
+        for (String name : List.of("markers", "markerDevices", "e60Comments", "netStations", "influx", "markerActions", "projectFiles", "macros")) {
             JsonNode section = object.get(name);
             if (section != null && !section.isContainer() && !section.isNull()) {
                 throw new IllegalArgumentException("Section " + name + " has the wrong type");

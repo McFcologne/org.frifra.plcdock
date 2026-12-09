@@ -18,6 +18,7 @@ let logDenied = false;
 
 const COMMANDS = [
   'open_comport','close_comport','getcurrent_baudrate',
+  'run_macro','list_macros',
   'set_userwaitingtime','get_userwaitingtime',
   'open_ethernetport','close_ethernetport',
   'start_program','stop_program',
@@ -794,6 +795,12 @@ function restCall(cmd) {
   if (v === 'show' && a[0] === 'connections') return ['GET', '/api/v1/system/connections'];
   if (v === 'getlastsystemerror') return ['GET', '/api/v1/system/error'];
   if (v === 'getcurrent_baudrate') return ['GET', '/api/v1/connection/baudrate'];
+  if (v === 'list_macros') return ['GET', '/api/v1/macros'];
+  if (v === 'run_macro' && a.length) {
+    const dry = a.length > 1 && a[a.length - 1].toLowerCase() === 'dry';
+    const name = (dry ? a.slice(0, -1) : a).join(' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+    return ['POST', '/api/v1/macros/' + encodeURIComponent(name) + '/run' + (dry ? '?dry=true' : '')];
+  }
   if (v === 'get_userwaitingtime') return ['GET', '/api/v1/connection/waitingtime'];
   if (v === 'set_userwaitingtime' && num(a[0])) return ['PUT', '/api/v1/connection/waitingtime', { ms: +a[0] }];
   if (v === 'open_comport' && a.length >= 2 && a.slice(0, 2).every(num)) {

@@ -28,6 +28,7 @@ import java.util.stream.IntStream;
 @RestController
 final class HttpEndpoints {
     private final CommandProcessor commands;
+    private final MacroStore macroStore;
     private final AdapterRegistry registry;
     private final ActivityLog log;
     private final AccessControl access;
@@ -44,13 +45,14 @@ final class HttpEndpoints {
 
     HttpEndpoints(CommandProcessor commands, AdapterRegistry registry, ActivityLog log, AccessControl access,
                   CommandHistory history, SettingsStore settings, MarkerInventory markers, HealthMonitor health,
-                  ProjectArchive projects, tools.jackson.databind.ObjectMapper mapper,
+                  ProjectArchive projects, MacroStore macroStore, tools.jackson.databind.ObjectMapper mapper,
                   org.springframework.beans.factory.ObjectProvider<MockBackend> mock,
                   org.springframework.beans.factory.ObjectProvider<org.springframework.boot.info.BuildProperties> build) {
         org.springframework.boot.info.BuildProperties info = build.getIfAvailable();
         this.version = info == null ? "development" : info.getVersion();
         this.health = health;
         this.projects = projects;
+        this.macroStore = macroStore;
         this.mapper = mapper;
         this.mockBackend = mock.getIfAvailable();
         this.commands = commands;
@@ -523,11 +525,70 @@ final class HttpEndpoints {
                 case "system" -> system(adapter, method, path);
                 case "connection" -> connection(adapter, method, path, body);
                 case "device" -> device(adapter, method, path, body);
+                case "macros" -> macros(adapter, method, path, body, "true".equalsIgnoreCase(request.getParameter("dry")));
                 default -> error(404, "Not found");
             };
         } catch (IllegalArgumentException failure) {
             return error(400, failure.getMessage());
         }
+    }
+
+    /** The macros of this PLC: list, read, save, delete and run (with {@code dry} only reading and reporting). */
+    private ResponseEntity<Map<String, Object>> macros(AdapterSession adapter, String method, List<String> path,
+                                                       JsonNode body, boolean dryParameter) {
+        String plc = adapter.name();
+        if (path.size() == 1 && method.equals("GET")) {
+            return okResult(Map.of("macros", macroStore.list(plc)));
+        }
+        if (path.size() == 2) {
+            String reference = path.get(1);
+            JsonNode existing = macroStore.find(plc, reference);
+            try {
+                switch (method) {
+                    case "GET" -> {
+                        return existing == null ? error(404, "Unknown macro: " + reference) : okResult(existing);
+                    }
+                    case "PUT" -> {
+                        if (body == null) {
+                            return error(400, "A macro is required");
+                        }
+                        return okResult(macroStore.save(plc, existing == null ? null : existing.path("name").asText(), body));
+                    }
+                    case "DELETE" -> {
+                        return macroStore.delete(plc, reference) ? okResult(Map.of("deleted", reference))
+                                : error(404, "Unknown macro: " + reference);
+                    }
+                    default -> {
+                        return error(404, "Not found");
+                    }
+                }
+            } catch (java.io.IOException failure) {
+                return error(500, "Cannot save the macro: " + failure.getMessage());
+            }
+        }
+        if (path.size() == 3 && path.get(2).equals("run") && method.equals("POST")) {
+            if (macroStore.find(plc, path.get(1)) == null) {
+                return error(404, "Unknown macro: " + path.get(1));
+            }
+            boolean dry = dryParameter || node(body, "dry").asBoolean(false);
+            MacroRunner.Result run = commands.runMacroLogged(adapter, path.get(1), dry);
+            polls.invalidate(adapter);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("macro", path.get(1));
+            result.put("status", run.status());
+            result.put("message", run.message());
+            result.put("dry", dry);
+            result.put("steps", run.steps());
+            if (run.status().equals(MacroRunner.FAILED)) {
+                Map<String, Object> failed = new LinkedHashMap<>();
+                failed.put("ok", false);
+                failed.put("error", run.message());
+                failed.put("result", result);
+                return ResponseEntity.status(409).body(failed);
+            }
+            return okResult(result);
+        }
+        return error(404, "Not found");
     }
 
     private ResponseEntity<Map<String, Object>> system(AdapterSession adapter, String method, List<String> path) {

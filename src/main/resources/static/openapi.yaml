@@ -182,6 +182,24 @@ components:
           maximum: 59
           example: 30
 
+    Macro:
+      type: object
+      required: [name, steps]
+      properties:
+        name: { type: string, example: Gästezimmer an }
+        steps:
+          type: array
+          description: |
+            Steps of type `if` (conditions, optional `otherwise` text), `then` (actions: `mode` set with `value`, or pulse with `ms`, `on`, `off`),
+            `wait` (`ms`) and `check` (conditions, optional `success` and `failure` text). Conditions and actions name `net`, `object`, `index`;
+            conditions compare with `op` (== != < > <= >=) and `value`; `match` is all or any.
+          items: { type: object }
+          example:
+            - { type: if, conditions: [ { net: 1, object: 1, index: 1, op: "==", value: 0 } ], otherwise: War schon an }
+            - { type: then, actions: [ { net: 1, object: 4, index: 5, mode: pulse, ms: 10 } ] }
+            - { type: wait, ms: 500 }
+            - { type: check, conditions: [ { net: 1, object: 1, index: 1, value: 1 } ], success: Gästezimmer an, failure: Gästezimmer reagiert nicht }
+
     OpenComBody:
       type: object
       required: [port, baud]
@@ -929,6 +947,92 @@ paths:
 
   # ── Additions: instances, identification, display, keys, scans ─────────────
 
+  /macros:
+    get:
+      summary: List the macros
+      description: The macros stored for this PLC, with their steps.
+      operationId: listMacros
+      tags: [Macros]
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          macros: { type: array, items: { $ref: '#/components/schemas/Macro' } }
+
+  /macros/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        description: Name of the macro, or its URL name (lower case, hyphens instead of other characters)
+        schema: { type: string, example: gaestezimmer-an }
+    get:
+      summary: Read a macro
+      operationId: getMacro
+      tags: [Macros]
+      responses:
+        "200": { description: Success }
+        "404": { description: Unknown macro }
+    put:
+      summary: Save a macro
+      description: Creates the macro, or replaces the one of this name; the name in the body may be a new one (rename).
+      operationId: saveMacro
+      tags: [Macros]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Macro'
+      responses:
+        "200": { description: Saved }
+        "400": { description: The macro is malformed, the reason is in the error }
+    delete:
+      summary: Delete a macro
+      operationId: deleteMacro
+      tags: [Macros]
+      responses:
+        "200": { description: Deleted }
+        "404": { description: Unknown macro }
+
+  /macros/{name}/run:
+    post:
+      summary: Run a macro
+      description: |
+        Runs the steps one after the other; macros of one PLC run one at a time. A step of type `if` that does not hold ends the macro
+        without a change (status `skipped`). A step of type `check` that does not hold fails it (HTTP 409, status `failed`). A value that
+        cannot be read stops the macro before anything is written. With `dry` (body `{"dry": true}` or `?dry=true`) the values are read and
+        the writes are only reported.
+      operationId: runMacro
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, example: gaestezimmer-an }
+        - name: dry
+          in: query
+          required: false
+          schema: { type: boolean }
+      tags: [Macros]
+      x-answer-examples:
+        - summary: The light was off and is on now
+          value: { ok: true, result: { macro: gaestezimmer-an, status: done, message: Gästezimmer an, dry: false, steps: ["1 if: 1.1.1 is 0 (needs == 0 ...", "2 then: pulse 1.4.5 1 0 10", "3 wait: 500 ms", "4 check: 1.1.1 is 1 (== 1: yes): holds"] } }
+        - summary: The light was on already
+          value: { ok: true, result: { macro: gaestezimmer-an, status: skipped, message: War schon an, dry: false, steps: ["1 if: 1.1.1 is 1 (needs == 0): does not hold"] } }
+      responses:
+        "200": { description: Done or skipped }
+        "404": { description: Unknown macro }
+        "409": { description: A check did not hold, a value could not be read, or a write failed }
+
   /instances:
     get:
       summary: List the PLC instances
@@ -1239,5 +1343,7 @@ tags:
     description: Device-level operations (clock, program control, lock/unlock)
   - name: Objects
     description: Read and write PLC inputs, outputs, markers, and other objects
+  - name: Macros
+    description: Stored sequences of reads, guards, writes and checks, run with one call
   - name: Time Switches
     description: Configure year and 7-day time switch schedules
