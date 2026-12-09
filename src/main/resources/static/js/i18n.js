@@ -76,7 +76,7 @@ const DE = {
   'Marker byte value (0–255)': 'Merkerbyte-Wert (0–255)',
   '{0} operand names imported': '{0} Operandennamen importiert',
   'Read values': 'Werte lesen', 'Current marker values for NetId {0}': 'Aktuelle Merkerwerte für NetId {0}',
-  'Follow': 'Mitscrollen', 'Console cleared': 'Konsole geleert', 'Live log: sign-in required': 'Live-Log: Anmeldung erforderlich',
+  'Follow': 'Mitscrollen', 'Sent from this console': 'Von dieser Konsole gesendet', 'Scroll with new lines': 'Mit neuen Zeilen mitscrollen', 'Console cleared': 'Konsole geleert', 'Live log: sign-in required': 'Live-Log: Anmeldung erforderlich',
   'Live log not available (HTTP {0})': 'Live-Log nicht verfügbar (HTTP {0})',
   'sign-in required, reload the page': 'Anmeldung erforderlich, Seite neu laden',
   'default': 'Standard', 'not set up': 'nicht eingerichtet',

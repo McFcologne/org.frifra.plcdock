@@ -46,20 +46,26 @@
 
 #right-panel { display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); min-height: 0; }
 .rp-tabs { display: flex; border-bottom: 1px solid var(--border); }
-.rp-tab { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; padding: .7rem; color: var(--dim); cursor: pointer; }
-.rp-tab.active { color: var(--text); border-bottom-color: var(--accent-dark); font-weight: 600; }
+.rp-title { flex: 1; padding: .7rem; color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent-dark); }
 .rp-section { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .rp-section.active { display: flex; }
 .rp-tools { display: flex; align-items: center; justify-content: space-between; padding: .5rem .8rem; color: var(--dim); font-size: .75rem; border-bottom: 1px solid var(--border); }
 .rp-tools label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
-#live-log, #history-list { flex: 1; overflow-y: auto; list-style: none; font-family: var(--mono); font-size: .76rem; padding: .4rem 0; }
-.log-row { padding: .2rem .8rem; line-height: 1.4; word-break: break-word; border-left: 2px solid transparent; }
-.log-row .t { color: var(--dim); margin-right: .5rem; }
-.log-row .s { color: var(--dim); margin-right: .5rem; }
+#history-list { flex: 1; overflow-y: auto; list-style: none; font-family: var(--mono); font-size: .76rem; padding: .4rem 0; }
+.log-row { display: block; white-space: pre-wrap; word-break: break-word; padding-left: .6rem; border-left: 3px solid transparent; }
+.log-row .t, .log-row .s { color: var(--dim); margin-right: .5rem; }
 .log-row .f { color: var(--warn); margin-right: .5rem; }
-.log-row.cmd { border-left-color: var(--accent); color: var(--accent); margin-top: .35rem; }
+.log-row.cmd { color: var(--accent); margin-top: .5rem; }
 .log-row.ok { color: var(--ok); }
-.log-row.err { color: var(--err); border-left-color: var(--err); }
+.log-row.err { color: var(--err); }
+.log-row.capture { color: var(--dim); }
+/* what you typed in this console, with its answers: a bar on the left; other callers stay unmarked */
+.log-row.mine { border-left-color: var(--accent); }
+.log-row.mine.err { border-left-color: var(--err); }
+#target-bar .follow { display: flex; gap: .35rem; align-items: center; cursor: pointer; }
+#target-bar .icon-btn { padding: .2rem .4rem; line-height: 0; }
+#console-panel:fullscreen { background: var(--bg); padding: 1rem 1.2rem; }
+#console-panel:fullscreen #output { font-size: .9rem; }
 #history-list li { display: flex; align-items: center; gap: .55rem; padding: .3rem .8rem; cursor: pointer; }
 #history-list li:hover { background: var(--surface2); color: var(--accent); }
 .hist-time { color: var(--dim); font-size: .68rem; flex: 0 0 6.8rem; }

@@ -45,18 +45,22 @@ let savedActions = {};
 let projectMeta = null;
 
 function describeCommand(cmd, folder) {
-  const m = /^\s*(?:read_operand|(?:read|write)_object_value)\s+(\d+)\s+(\d+)\s+(\d+)/i.exec(cmd || '');
+  const m = /^\s*(?:read_operand|(?:read|write)_object_value)\s+(\d+)\s+(\d+)\s+(\d+)(?:\s+\d+\s+(\S+))?/i.exec(cmd || '');
   const cache = markerCaches[folder || ''];
   if (!m || !cache) return '';
-  const [, net, obj, index] = m;
+  const [, net, obj, index, data] = m;
   const name = cache.names[net + '.' + obj + '.' + index];
   const device = (cache.devices.find(d => String(d.net) === net) || {}).name || cache.names['d.' + net];
   if (!name && !device) return '';
-  return [device, (obj === '4' ? 'M' + index : obj + '.' + index) + (name ? ' ' + name : '')].filter(Boolean).join(' \u00b7 ');
+  const what = [device, (obj === '4' ? 'M' + index : obj + '.' + index) + (name ? ' ' + name : '')].filter(Boolean).join(' \u00b7 ');
+  // WRITE_OBJECT_VALUE: 1 or 0, or first|second|ms for a pulse
+  const pulse = /^(\d+)\|(\d+)\|(\d+)$/.exec(data || '');
+  const action = pulse ? t('Pulse {0} ms', pulse[3]) : data === '1' ? t('On') : data === '0' ? t('Off') : '';
+  return action ? what + ' \u2192 ' + action : what;
 }
 
 function applyCommandTitles() {
-  document.querySelectorAll('#output .line-cmd[data-cmd]').forEach(el => {
+  document.querySelectorAll('#output .line-cmd[data-cmd], #output .log-row.cmd[data-cmd]').forEach(el => {
     el.title = describeCommand(el.dataset.cmd, el.dataset.folder);
   });
   document.querySelectorAll('#history-list li[data-cmd]').forEach(li => {
@@ -186,13 +190,6 @@ async function loadAdapters() {
   if (!document.getElementById('explorer-panel').hidden) loadMarkerNames();
 }
 
-function switchTab(name, btn) {
-  document.querySelectorAll('.rp-section').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.rp-tab').forEach(b => b.classList.remove('active'));
-  document.getElementById('tab-' + name).classList.add('active');
-  btn.classList.add('active');
-}
-
 // The PLC Explorer takes the place of the console output; the input line stays and the output is hidden.
 function setMode(mode) {
   const explorer = mode === 'explorer';
@@ -230,39 +227,80 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// ── Live log ────────────────────────────────────────────────────────────────
+// ── Console stream ──────────────────────────────────────────────────────────
+// The server log is the only source of commands and answers: what this console sends comes back through it, like
+// the commands of other callers (Homey, scripts). Its own lines are marked with a bar; the server tags them with
+// this id (header X-Console-Client).
+const CONSOLE_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+const LOG_LIMIT = 2000;
+
 function addLogRow(entry) {
-  const list = document.getElementById('live-log');
-  const li = document.createElement('li');
-  li.className = 'log-row ' + entry.kind;
-  const t = document.createElement('span');
-  t.className = 't';
-  t.textContent = entry.time;
-  const f = document.createElement('span');
-  f.className = 'f';
-  f.textContent = entry.folder;
-  const s = document.createElement('span');
-  s.className = 's';
-  s.textContent = entry.source || '';
-  li.append(t, f);
-  if (entry.source) li.append(s);
-  li.append(document.createTextNode((entry.kind === 'cmd' ? '> ' : '') + entry.text));
-  list.appendChild(li);
-  while (list.children.length > 500) list.removeChild(list.firstChild);
-  if (document.getElementById('log-follow').checked) list.scrollTop = list.scrollHeight;
+  const out = document.getElementById('output');
+  const row = document.createElement('span');
+  const mine = entry.client === CONSOLE_ID;
+  row.className = 'log-row ' + entry.kind + (mine ? ' mine' : '');
+  if (mine) row.title = t('Sent from this console');
+  const time = document.createElement('span');
+  time.className = 't';
+  time.textContent = entry.time;
+  row.append(time);
+  if (entry.folder) {
+    const folder = document.createElement('span');
+    folder.className = 'f';
+    folder.textContent = entry.folder;
+    row.append(folder);
+  }
+  if (entry.source && !mine) {
+    const source = document.createElement('span');
+    source.className = 's';
+    source.textContent = entry.source;
+    row.append(source);
+  }
+  if (entry.kind === 'cmd') {
+    row.dataset.cmd = entry.text;
+    row.dataset.folder = entry.folder ? entry.folder.replace(/^\/|\/$/g, '') : '';
+    row.title = [describeCommand(row.dataset.cmd, row.dataset.folder), row.title].filter(Boolean).join(' - ');
+    row.append(document.createTextNode('> ' + entry.text));
+    if (restCall(entry.text)) {
+      const curl = document.createElement('button');
+      curl.className = 'line-curl';
+      curl.textContent = 'curl';
+      curl.title = t('Show as curl command (REST API v1)');
+      curl.addEventListener('click', () => showCurl(entry.text));
+      row.append(' ', curl);
+    }
+  } else {
+    // the server joins the lines of an answer with " | "
+    row.append(document.createTextNode(entry.text.split(' | ').join('\n')));
+  }
+  out.appendChild(row);
+  while (out.children.length > LOG_LIMIT) out.removeChild(out.firstChild);
+  if (document.getElementById('log-follow').checked) out.scrollTop = out.scrollHeight;
 }
 
-function clearLog() {
-  document.getElementById('live-log').replaceChildren();
-}
-
+let pollBusy = false;
+let pollAgain = false;
 async function pollLog() {
+  // one request at a time, or the same entries would be shown twice; a call during a request runs again right after it
+  if (pollBusy) { pollAgain = true; return; }
+  pollBusy = true;
+  try {
+    do {
+      pollAgain = false;
+      await pollLogOnce();
+    } while (pollAgain);
+  } finally {
+    pollBusy = false;
+  }
+}
+
+async function pollLogOnce() {
   try {
     const r = await apiFetch(cfg.url + '/internal/log?since=' + logSeq, { signal: AbortSignal.timeout(3000) });
     if (!r.ok) {
       if (!logDenied) {
         logDenied = true;
-        addLogRow({ time: '', folder: '', kind: 'err', text: r.status === 401 ? t('Live log: sign-in required') : t('Live log not available (HTTP {0})', r.status) });
+        appendLine('err', r.status === 401 ? t('Live log: sign-in required') : t('Live log not available (HTTP {0})', r.status));
       }
       return;
     }
@@ -273,6 +311,29 @@ async function pollLog() {
     // server unreachable; the health poll shows it
   }
 }
+
+// The console fills the screen, like the live log of the setup page
+const CONSOLE_ICONS = {
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+};
+function setConsoleIcon(icon, label) {
+  const button = document.getElementById('console-full');
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + CONSOLE_ICONS[icon] + '</svg>';
+  button.title = t(label);
+  button.setAttribute('aria-label', t(label));
+}
+function toggleConsoleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.getElementById('console-panel').requestFullscreen?.().catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => {
+  const full = document.fullscreenElement === document.getElementById('console-panel');
+  setConsoleIcon(full ? 'shrink' : 'expand', full ? 'Exit fullscreen' : 'Fullscreen');
+  const out = document.getElementById('output');
+  out.scrollTop = out.scrollHeight;
+});
+setConsoleIcon('expand', 'Fullscreen');
 
 // Default values of a dialog, taken from the selected PLC profile (COM number and baud rate)
 function commandDefaults(base) {
@@ -445,36 +506,37 @@ async function runCmd(cmd, recordHistory = true, fromSidebar = false) {
   cmdCount++;
   document.getElementById('sb-count').textContent = cmdCount;
 
-  appendLine('sep', '\u2500'.repeat(52));
-  appendLine('cmd', '> ' + cmd);
   setDot('busy', t('sending ...'));
   // In the explorer the console output is hidden: the result of a clicked sidebar command appears in a popup.
   // Everything else (typed input, history, board switch) only goes to the console.
   const popup = fromSidebar && !document.getElementById('explorer-panel').hidden;
   const shown = [];
-  const emit = (type, line) => { appendLine(type, line); shown.push([type, line]); };
+  // the console shows command and answer from the server log; only what never reaches the server is written here
+  const emit = (type, line, local) => { if (local) appendLine(type, line); shown.push([type, line]); };
 
   try {
     const res = await apiFetch(base() + '/easy.cmd?' + encodeURIComponent(cmd), {
       credentials: 'include',
+      headers: { 'X-Console-Client': CONSOLE_ID },
       signal: AbortSignal.timeout(8000)
     });
 
     if (res.status === 401) {
       setDot('err', '401');
-      emit('err', 'ERROR 401 - ' + t('sign-in required, reload the page'));
+      emit('err', 'ERROR 401 - ' + t('sign-in required, reload the page'), true);
       return;
     }
 
     const text = (await res.text()).trim();
     text.split(/\r?\n/).forEach(l => { if (l) emit(classifyLine(l), l); });
+    pollLog();
     updateLink(true);
     document.getElementById('status-msg').textContent =
       new Date().toLocaleTimeString('en') + ' - ' + cmd.split(' ')[0].toUpperCase();
 
   } catch (e) {
     setDot('err', 'error');
-    emit('err', 'ERROR ' + e.message);
+    emit('err', 'ERROR ' + e.message, true);
   } finally {
     if (popup) showResult(cmd, shown);
   }
@@ -711,10 +773,15 @@ async function clearHistory() {
   }
 }
 
+const namesRequested = new Set();
 function renderHistory() {
   const ul = document.getElementById('history-list');
   ul.replaceChildren();
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+  // the hover text needs the names of the PLC an entry was sent to, which is not always the one shown
+  new Set(cmdHistory.map(entry => entry.folder || '')).forEach(folder => {
+    if (!markerCaches[folder] && !namesRequested.has(folder)) { namesRequested.add(folder); refreshMarkerCache(folder); }
+  });
   cmdHistory.forEach(entry => {
     const li = document.createElement('li');
     const input = document.getElementById('cmd-input');
