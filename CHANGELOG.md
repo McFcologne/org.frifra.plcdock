@@ -3,7 +3,7 @@
 ## 0.5.2
 
 - Explorer: the display, the bit images and the value pages are no longer read while the browser tab is hidden. They continue when the tab is shown again.
-- Live log: new, off-by-default option under API access to show the caller's address behind the reverse proxy (`X-Forwarded-For`, falling back to `X-Real-IP`), only trusted from a peer on the IP whitelist; otherwise only the raw peer address is shown, so a direct client cannot fake either header.
+- API access: behind a reverse proxy, the IP whitelist now also checks the caller's `X-Forwarded-For`/`X-Real-IP` address, not just the peer: both must be whitelisted, independently of each other. The live log shows that forwarded address once it passes, otherwise just the peer, so a direct client cannot fake either header into the log or past the whitelist.
 
 ## 0.5.1
 
