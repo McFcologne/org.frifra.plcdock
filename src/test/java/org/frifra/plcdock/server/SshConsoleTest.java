@@ -294,6 +294,16 @@ class SshConsoleTest {
     }
 
     @Test
+    void aPortThatIsInUseLeavesTheServerOffInsteadOfFailing() throws Exception {
+        try (ServerSocket taken = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            server = new SshConsole(taken.getLocalPort(), "127.0.0.1", directory.resolve("hostkey"),
+                    (user, password, peer) -> true, plcs);
+            server.start();
+            assertEquals(0, server.boundPort());
+        }
+    }
+
+    @Test
     void aServerWithoutAPortIsOff() {
         server = new SshConsole(0, "127.0.0.1", directory.resolve("hostkey"), (user, password, peer) -> true, plcs);
         server.start();
