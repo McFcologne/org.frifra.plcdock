@@ -18,4 +18,16 @@ class SourceFilterTest {
         assertFalse(SourceFilter.backgroundRead(legacyWrite));
         assertFalse(SourceFilter.backgroundRead(restWrite));
     }
+
+    @Test
+    void theRootPathIsLegacyTooWhenItCarriesACommand() {
+        var plainRoot = new MockHttpServletRequest("GET", "/");
+        var blankQueryRoot = new MockHttpServletRequest("GET", "/");
+        blankQueryRoot.setQueryString("");
+        var rootCommand = new MockHttpServletRequest("GET", "/");
+        rootCommand.setQueryString("set=1,1");
+        assertTrue(SourceFilter.backgroundRead(plainRoot));
+        assertTrue(SourceFilter.backgroundRead(blankQueryRoot));
+        assertFalse(SourceFilter.backgroundRead(rootCommand));
+    }
 }

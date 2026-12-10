@@ -47,7 +47,18 @@ final class SourceFilter extends OncePerRequestFilter {
         }
     }
 
+    /** The root path is the same legacy endpoint as /easy.cmd when it carries a command in its query string;
+     * only a bare GET / (no query) is the redirect to index.html, which is as safe as any other background read. */
     static boolean backgroundRead(HttpServletRequest request) {
-        return "GET".equals(request.getMethod()) && !request.getRequestURI().endsWith("/easy.cmd");
+        if (!"GET".equals(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        if (uri.endsWith("/easy.cmd")) {
+            return false;
+        }
+        String query = request.getQueryString();
+        boolean rootCommand = uri.equals("/") && query != null && !query.isBlank();
+        return !rootCommand;
     }
 }
