@@ -187,7 +187,85 @@ function apiFetch(url, options = {}) {
   options.credentials = 'same-origin';
   options.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': cookie('XSRF-TOKEN') },
     options.headers || {});
-  return fetch(url, options);
+  requestsOpen++;
+  return fetch(url, options).then(response => {
+    requestsOpen--;
+    noteBuild(response);
+    return response;
+  }, error => { requestsOpen--; throw error; });
+}
+
+// ── Update while the page is open ───────────────────────────────────────────
+// The server names its build on every answer of the internal API. When the container is replaced the sign-in
+// stays (it is stored), so the page only has to load the new files. An answer only notes the change; the reload
+// comes from a timer, never from inside a request, and only when the page is idle. Otherwise a notice with a
+// button stays on the page.
+let knownBuild = null;
+let updateTimer = null;
+let updateNotice = null;
+let requestsOpen = 0;              // requests of this page that have not answered yet
+let lastActivity = Date.now();     // last click, key or change by the person (a download or upload follows one)
+const editedFields = new Set();    // fields the person changed; busy while they hold something
+
+for (const name of ['click', 'keydown', 'input', 'change']) {
+  document.addEventListener(name, event => {
+    lastActivity = Date.now();
+    const field = event.target;
+    if ((name === 'input' || name === 'change') && field.matches && field.matches('input:not([readonly]):not([type=search]), textarea, select')) {
+      editedFields.add(field);
+    }
+  }, true);
+}
+
+function noteBuild(response) {
+  const build = response.headers.get('X-PlcDock-Build');
+  if (!build) return;
+  if (knownBuild === null) { knownBuild = build; return; }
+  if (build !== knownBuild && !updateTimer) updateTimer = setInterval(tryUpdate, 2000);
+}
+
+function tryUpdate() {
+  if (pageBusy()) { showUpdateNotice(); return; }
+  let times = [];
+  try { times = JSON.parse(sessionStorage.getItem('plcdock-auto-reload') || '[]').filter(time => Date.now() - time < 60000); }
+  catch (e) { /* unreadable: treated as none */ }
+  // Answers that alternate between two builds (two instances behind one address) would reload again and again.
+  if (times.length >= 2) { showUpdateNotice(); return; }
+  times.push(Date.now());
+  try { sessionStorage.setItem('plcdock-auto-reload', JSON.stringify(times)); }
+  catch (e) { showUpdateNotice(); return; } // without the counter a loop could not be stopped
+  location.reload();
+}
+
+// Something is going on that a reload would lose or cut off: a request, a recent action, a dialog, unsaved macro
+// changes, or a changed field that still holds something.
+function pageBusy() {
+  if (requestsOpen > 0 || Date.now() - lastActivity < 10000) return true;
+  if (document.querySelector('dialog[open]')) return true;
+  if (typeof macroDirty !== 'undefined' && macroDirty) return true;
+  for (const field of editedFields) {
+    if (!field.isConnected) { editedFields.delete(field); continue; }
+    if (field.tagName === 'SELECT' || /^(checkbox|radio|file|range|color)$/.test(field.type) || field.value !== '') return true;
+  }
+  return false;
+}
+
+function showUpdateNotice() {
+  if (!updateNotice) {
+    updateNotice = document.createElement('div');
+    updateNotice.className = 'update-notice';
+    updateNotice.setAttribute('role', 'status');
+    const text = document.createElement('span');
+    text.textContent = t('A new version is available.');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn';
+    button.textContent = t('Reload now');
+    button.onclick = () => location.reload();
+    updateNotice.append(text, button);
+  }
+  // An open dialog or a fullscreen element covers the page, so the notice goes inside it.
+  (document.querySelector('dialog[open]') || document.fullscreenElement || document.body).appendChild(updateNotice);
 }
 
 async function logout() {
