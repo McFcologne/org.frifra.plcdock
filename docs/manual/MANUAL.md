@@ -130,7 +130,7 @@ Everything PlcDock keeps lives in the data directory, by default `docker.data/` 
 | Path in `/data` | Content |
 | --- | --- |
 | `plcdock-settings.json` | The PLCs, the administrator, the API account, the IP whitelist, marker names and imported projects; passwords only as hashes |
-| `plcdock-history.json` | The last commands of the console |
+| `plcdock-history.json` | The last 200 commands that reached the server (console, REST API, `easy.cmd`, Telnet) with the address of the caller, written a moment after a change |
 | `logs/` | `plcdock.log`, rolled daily and at 10 MB, kept 30 days |
 | `probe/` | The vendor DLL of the DLL probe, only when you use it |
 
@@ -247,7 +247,7 @@ The left column lists the commands of the `easy.cmd` interface by group (server,
 
 ![Console](images/console.png)
 
-The live log is the only output of the console, and it is the same for every client that is connected: what you type, what the REST API receives and what other programs send all appear in it. Your own commands are marked. A command for another PLC is sent by naming that PLC first (`keller show server`). The history keeps only the commands. Hovering a line or a history entry shows a card with what the command does, the PLC, the device and the COM port, a button to run the command again and one that shows the same call as a `curl` command. The console can be maximised.
+The live log is the only output of the console, and it is the same for every client that is connected: what you type, what the REST API receives and what other programs send all appear in it. Your own commands are marked. A command for another PLC is sent by naming that PLC first (`keller show server`). The history lists every command that reaches the server, also those of the REST API, `easy.cmd` and other consoles; the button above it shows only the commands of this console, and the hover text of an entry names the caller. The last 200 commands are kept. Hovering a line or a history entry shows a card with what the command does, the PLC, the device and the COM port, a button to run the command again and one that shows the same call as a `curl` command. The console can be maximised.
 
 In the console every answer goes to the output. In the PLC Explorer the output is hidden; there the commands that you click in the left column show their answer in a small popup, prepared for reading: the clock as date and time, object values in decimal, hexadecimal and binary, and `show connections` as one block per PLC with its type, adapter, baud rate, state and the external clients that share it. Commands from the input line, the history or the PLC switch only write to the console.
 

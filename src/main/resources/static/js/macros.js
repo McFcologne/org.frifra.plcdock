@@ -621,7 +621,7 @@ async function macroExecute(dry) {
   addToHistory('run_macro ' + macroOriginalId + (dry ? ' dry' : ''));
   try {
     const response = await apiFetch(macroApi('/' + macroOriginalId + '/run'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dry }) });
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Console-Client': CONSOLE_ID }, body: JSON.stringify({ dry }) });
     const result = await response.json();
     const run = result.result;
     if (!run) throw new Error(result.error || response.status);

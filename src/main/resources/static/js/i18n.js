@@ -36,7 +36,7 @@ const DE = {
   '{0} marker names imported': '{0} Merkernamen importiert', '{0} saved marker names': '{0} gespeicherte Merkernamen',
   'Loading marker names ...': 'Merkernamen werden geladen …', 'No saved marker names': 'Keine gespeicherten Merkernamen',
   'Could not load marker names': 'Merkernamen konnten nicht geladen werden', 'Could not import marker names': 'Merkernamen konnten nicht importiert werden',
-  'Default': 'Standard', 'Today': 'Heute', 'Yesterday': 'Gestern', 'now': 'jetzt', '{0} min': '{0} min', '{0} h': '{0} h',
+  'Default': 'Standard', 'Today': 'Heute', 'Yesterday': 'Gestern',
   'Connection {0} is no longer set up': 'Steuerung {0} ist nicht mehr eingerichtet',
   'Original connection unknown': 'Ursprüngliche Verbindung unbekannt', 'Run on {0}': 'Auf {0} ausführen',
   'Original connection {0} is no longer available': 'Ursprüngliche Verbindung {0} ist nicht mehr verfügbar',
@@ -169,7 +169,7 @@ const DE = {
   // macros
   'A macro with this name or ID exists': 'Ein Makro mit diesem Namen oder dieser ID gibt es schon', 'ID': 'ID', 'The ID calls the macro (command, REST). It stays when the macro is renamed.': 'Die ID ruft das Makro auf (Befehl, REST). Sie bleibt, wenn das Makro umbenannt wird.',
   'Duplicate': 'Duplizieren', 'Copy this macro under a new name': 'Dieses Makro unter neuem Namen kopieren', 'copy': 'Kopie', 'Macro': 'Makro',
-  'A new version is available.': 'Es gibt eine neue Version.', 'Reload now': 'Jetzt neu laden',
+  'A new version is available.': 'Es gibt eine neue Version.', 'Reload now': 'Jetzt neu laden', 'Only the commands of this console': 'Nur die Befehle dieser Konsole', 'From {0}': 'Von {0}',
   'Import': 'Importieren', 'Import macros': 'Makros importieren', 'Export macros': 'Makros exportieren', 'Replace the macros of all PLCs with the content of "{0}"?': 'Die Makros aller Steuerungen durch den Inhalt von "{0}" ersetzen?', 'The macros of all PLCs go into the file.': 'Die Makros aller Steuerungen kommen in die Datei.', 'Search macros': 'Makros suchen', '{0} macros': '{0} Makros', 'No matching macros': 'Keine passenden Makros', 'steps': 'Schritte', 'write': 'Schreiben', 'writes': 'Schreibvorgänge', 'Could not export macros': 'Makros konnten nicht exportiert werden', 'Could not import macros': 'Makros konnten nicht importiert werden',
   'Macros': 'Makros', 'New macro': 'Neues Makro', 'No macros yet': 'Noch keine Makros', 'Could not load the macros': 'Makros konnten nicht geladen werden',
   'Pick a macro or create a new one. A macro is a stored list of steps for this PLC: check a condition, switch something, wait, check the result.': 'Wähle ein Makro oder lege ein neues an. Ein Makro ist eine gespeicherte Liste von Schritten für diese Steuerung: eine Bedingung prüfen, etwas schalten, warten, das Ergebnis prüfen.',

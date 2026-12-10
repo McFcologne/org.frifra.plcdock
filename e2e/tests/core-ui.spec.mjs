@@ -2,7 +2,7 @@ import path from 'node:path';
 import {test, expect, root} from './fixtures.mjs';
 
 test('administrator can navigate the protected core pages', async ({page, app}) => {
-  await expect(page.getByRole('button', {name: 'Console'})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', {name: 'Console', exact: true})).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('link', {name: 'Settings'}).click();
   await expect(page).toHaveURL(app.baseURL + '/settings.html');
