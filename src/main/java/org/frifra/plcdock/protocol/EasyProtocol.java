@@ -797,6 +797,7 @@ public final class EasyProtocol {
     }
 
     private static final int IDENTIFY_ATTEMPTS = 3;
+    private static final long RETRY_SETTLE_MILLIS = 300;
     private static final long IDENTIFY_PAUSE_MILLIS = 400;
 
     private static final class IncompleteIdentification extends IOException {
@@ -823,6 +824,8 @@ public final class EasyProtocol {
                     secondFailure.addSuppressed(firstTimeout);
                     throw secondFailure;
                 }
+                // The first request may still be answered: let that answer arrive, the next request discards it.
+                pause(TimeUnit.MILLISECONDS.toNanos(RETRY_SETTLE_MILLIS));
             }
         } catch (DeviceException failure) {
             if (failure.code() == 6) {
@@ -884,6 +887,9 @@ public final class EasyProtocol {
             return kept;
         }
         beforeSending(request);
+        // Nothing may be waiting here. A late answer to an earlier request (slow COM port at the far end, a repeated
+        // request) would be read as the answer to this one, and every answer after it would stay one behind.
+        transport.discardPending();
         transport.write(request, 0, request.length);
 
         byte[] header = readResponseHeader();

@@ -5,6 +5,7 @@
 - Macros: a macro is a stored list of steps per PLC, called with one command: `run_macro <name>` (also `list_macros`), or by REST (`/api/v1/macros`, `POST /api/v1/macros/<name>/run`). A step is a guard (`if`), writes (`then`: set a value or pulse), a wait or a check. A guard that does not hold ends the macro without a change, for example "switch the light on only if it is off"; a check that does not hold reports an error, for example when the output did not change. A value that cannot be read stops the macro before anything is written, and `dry` only reads and reports. Macros are kept in the settings file (section `macros`) and are part of the export.
 - Console: the live log is the only output (one source for all clients), own commands are marked, the console can be maximised, and the history keeps only the commands. A hover card shows what a line does, with the PLC, device and COM port, a button to run a history entry again and one for the curl command (every command that has a REST resource). A command can be sent to another PLC by naming it first (`keller show server`).
 - Connection: the first request over another PlcDock no longer fails when the COM port there opens slowly. The initialization and the identification of a device are repeated, only these reads, never a write.
+- Connection: before every request the input of the adapter is emptied, so an answer that arrives late (a slow COM port at the far end, a repeated identification) is no longer taken for the answer to the next request and the values after it no longer stay one behind.
 
 ## 0.5.2
 
