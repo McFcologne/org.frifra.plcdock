@@ -251,14 +251,33 @@ class SshConsoleTest {
     }
 
     @Test
-    void failedLoginsAreCountedPerIpv6NetworkNotPerAddress() throws Exception {
-        String first = SshConsole.lockKey(InetAddress.getByName("2001:db8:1:2:aaaa::1"));
-        String second = SshConsole.lockKey(InetAddress.getByName("2001:db8:1:2:bbbb::2"));
-        String other = SshConsole.lockKey(InetAddress.getByName("2001:db8:1:3::1"));
+    void ipv6AddressesOfOneNetworkShareAKeyAndIpv4HasNone() throws Exception {
+        String first = SshConsole.networkKey(InetAddress.getByName("2001:db8:1:2:aaaa::1"));
+        String second = SshConsole.networkKey(InetAddress.getByName("2001:db8:1:2:bbbb::2"));
+        String other = SshConsole.networkKey(InetAddress.getByName("2001:db8:1:3::1"));
         assertEquals(first, second);
         assertFalse(first.equals(other));
-        assertEquals("192.0.2.7", SshConsole.lockKey(InetAddress.getByName("192.0.2.7")));
-        assertEquals("192.0.2.7", SshConsole.lockKey(InetAddress.getByName("::ffff:192.0.2.7")));
+        assertEquals(null, SshConsole.networkKey(InetAddress.getByName("192.0.2.7")));
+        assertEquals(null, SshConsole.networkKey(InetAddress.getByName("::ffff:192.0.2.7")));
+    }
+
+    @Test
+    void aFullTableDropsAnEntryWithFewFailuresAndKeepsTheBlockedOnes() {
+        server = new SshConsole(0, "127.0.0.1", directory.resolve("hostkey"), (user, password, peer) -> true, plcs);
+        server.maxTracked = 2;
+        for (int count = 0; count < 5; count++) {
+            server.recordFailure("a");
+        }
+        server.recordFailure("b");
+        server.recordFailure("c");
+        assertTrue(server.blocked("a", 5), "a blocked address was forgotten");
+        assertFalse(server.blocked("b", 1), "the entry with one failure should have made room");
+        assertTrue(server.blocked("c", 1), "counting went on for the new address");
+        // a flood of new addresses cannot push the blocked one out either
+        for (int count = 0; count < 20; count++) {
+            server.recordFailure("flood-" + count);
+        }
+        assertTrue(server.blocked("a", 5));
     }
 
     @Test
