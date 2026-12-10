@@ -7,6 +7,7 @@ import org.apache.sshd.server.command.Command;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -111,7 +112,11 @@ final class SshShell implements Command, Runnable {
 
     /** What a line means. Blank lines do nothing. */
     Reply handle(String line) {
-        String command = line.strip();
+        if (line.length() > MAX_LINE) {
+            return new Reply("ERROR line too long (at most " + MAX_LINE + " characters)", false);
+        }
+        // control characters (escape sequences, line breaks) do not reach the commands, the log or the history
+        String command = line.replaceAll("\\p{Cntrl}", " ").strip();
         if (command.isEmpty()) {
             return new Reply("", false);
         }
@@ -157,19 +162,19 @@ final class SshShell implements Command, Runnable {
 
     /** Input from a pipe: one command per line, no prompt and no echo. */
     private void readLines() throws IOException {
-        StringBuilder line = new StringBuilder();
+        ByteArrayOutputStream line = new ByteArrayOutputStream();
         for (int next; (next = in.read()) >= 0;) {
             if (next == '\n') {
-                if (submit(line.toString())) {
+                if (submit(line.toString(StandardCharsets.UTF_8))) {
                     return;
                 }
-                line.setLength(0);
-            } else if (next != '\r' && line.length() < MAX_LINE) {
-                line.append((char) next);
+                line.reset();
+            } else if (next != '\r' && line.size() <= MAX_LINE * 4) {
+                line.write(next);
             }
         }
-        if (!line.isEmpty()) {
-            submit(line.toString());
+        if (line.size() > 0) {
+            submit(line.toString(StandardCharsets.UTF_8));
         }
     }
 
