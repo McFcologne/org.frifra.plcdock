@@ -85,12 +85,12 @@ final class SshConsole {
         return new Console() {
             @Override
             public String run(String plc, String line) {
-                return commands.execute(registry.find(plc), line);
+                return commands.execute(registry.find(AdapterRegistry.DEFAULT.equals(plc) ? null : plc), line);
             }
 
             @Override
             public boolean exists(String plc) {
-                return plc != null && registry.find(plc) != null;
+                return plc != null && (AdapterRegistry.DEFAULT.equals(plc) || registry.find(plc) != null);
             }
 
             @Override

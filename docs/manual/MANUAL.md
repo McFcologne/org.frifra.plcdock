@@ -113,13 +113,13 @@ This uses `compose.yaml` of the repository; there is nothing to edit in it, all 
 ### Network and security
 
 - The console and the API use **plain HTTP**. Use a strong password and a trusted network, or set `PLCDOCK_PUBLISH_ADDRESS=127.0.0.1` and reach PlcDock through an SSH tunnel:
-- The SSH console is off until you set `PLCDOCK_SSH_PORT`. It always asks for the login of the API access (administrator or API account) and obeys the IP whitelist, but it can run every command, writes included: publish it only on a trusted network, and with `PLCDOCK_PUBLISH_ADDRESS=127.0.0.1` it can be reached from this host only.
 
   ```sh
   ssh -L 8083:127.0.0.1:8083 your-server
   # then open http://127.0.0.1:8083/
   ```
 
+- The SSH console is off until you set `PLCDOCK_SSH_PORT`. It always asks for the login of the API access (administrator or API account) and obeys the IP whitelist, but it can run every command, writes included: publish it only on a trusted network, and with `PLCDOCK_PUBLISH_ADDRESS=127.0.0.1` it can be reached from this host only.
 - For HTTPS put a reverse proxy with TLS in front of port 8083 (on a Synology: Web Station, see [Synology NAS](#synology-nas)).
 - Writes act on the controller immediately. Never expose PlcDock to the internet. Under *Settings → Access* you can enable Basic Auth for the API with its own credentials and an IP whitelist.
 - The capture ports are idle until you switch them on under *Settings → Developer*; the IP whitelist of the Access tab applies to them.
@@ -411,8 +411,6 @@ PlcDock has two interfaces that do the same thing. For smart home and any other 
 
 The other one, `easy.cmd`, is in fact the **console API**: the command name followed by its parameters, exactly as you type them in the console, and the answer is one line of plain text. It stays because the console and the explorer use it themselves (and because the first integration of this project started with it). The REST API is a proper wrapper around the same command processor. You can use `easy.cmd` from outside as well, for a quick test or a system that cannot do more than a simple GET, but for a normal integration the REST API is clearly the better choice:
 
-A third way in is the [SSH console](#ssh-console): the same commands in a terminal, with the login of the API access. It uses the same command processor as well.
-
 ```sh
 # read output Q1 of NET-ID 1 (answer: OK | 1)
 curl "http://HOST:8083/PLC/easy.cmd?read_object_value%201%201%201"
@@ -422,6 +420,8 @@ write_object_value%201%204%201%201%201%7C0%7C300"
 ```
 
 `%20` is the space between the parameters and `%7C` is the `|` of the pulse (`Value1|Value2|Ms`). The parameters of `write_object_value` are NET-ID, object, index, length and value. Both interfaces use the same PLC folders and are protected by the same rules: if *Basic Auth for the API* is switched on (*Settings → Access*), `easy.cmd` needs the credentials like the REST API (HTTP Basic, the API user or the administrator); only the console and the explorer, signed in as the administrator, call it without a header. If the API login is off, both interfaces are open to every address of the IP whitelist, and because `easy.cmd` switches with a plain GET request, any page or script on a computer in that network can trigger a write. So switch the API login on as soon as the PlcDock is reachable by other devices.
+
+A third way in is the [SSH console](#ssh-console): the same commands in a terminal, with the login of the API access. It uses the same command processor as well.
 
 ### Example: Home Assistant
 
@@ -611,6 +611,10 @@ The same commands as in the web console, in a terminal, for all PLCs. It replace
 - **Login.** The user name and password of the API access: the administrator or the separate API account (Settings → Access). The IP whitelist applies. A login is always required, also while Basic Auth for the API is off; as long as no account exists, nobody can log in. After 5 failed logins from one address, further logins from it are refused for 10 minutes. At most 8 sessions are open at the same time, an idle session ends after 10 minutes. There is no login by public key.
 - **Shell.** `ssh -p 2222 admin@host` opens a command line. The prompt names the PLC (`cellar> `), `help` lists the commands. `use cellar` selects a PLC for the following commands, `use default` goes back, `use` alone lists them. A PLC name in front of a command sends only that one command there: `cellar show server`. `exit`, `quit` or Ctrl-D leave. The line can be edited with Backspace, Ctrl-U (clear line) and Ctrl-C (drop line); the arrow keys up and down walk through the earlier lines of the session.
 - **A single command.** `ssh -p 2222 admin@host cellar show server` prints the result and ends. The exit status is 1 when the result starts with `ERROR`, so scripts can check it.
+- **Host key.** It is created at the first start as `plcdock-ssh-hostkey` in the data folder (an EC key, P-256) and kept. Keep the file private and with the data folder; with a new key, SSH clients warn about a changed host. It is not part of the settings export.
+- **Not available.** Port forwarding, agent forwarding and file transfer (SFTP).
+- **Log and history.** Every command appears in the live log and the log file with the source `address (ssh account)`, for example `192.168.1.20 (ssh admin)`.
+
 ```text
 $ ssh -p 2222 admin@host
 PlcDock. Commands as in the web console; use <plc> selects a PLC, exit leaves.
@@ -619,10 +623,6 @@ default> use cellar
 Using cellar
 cellar> exit
 ```
-
-- **Host key.** It is created at the first start as `plcdock-ssh-hostkey` in the data folder (an EC key, P-256) and kept. Keep the file private and with the data folder; with a new key, SSH clients warn about a changed host. It is not part of the settings export.
-- **Not available.** Port forwarding, agent forwarding and file transfer (SFTP).
-- **Log and history.** Every command appears in the live log and the log file with the source `address (ssh account)`, for example `192.168.1.20 (ssh admin)`.
 
 ### Connection and read check
 

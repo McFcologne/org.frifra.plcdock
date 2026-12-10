@@ -138,11 +138,13 @@ class SshConsoleTest {
         assertEquals(List.of("default"), real.plcs());
         assertFalse(real.exists("keller"));
         assertFalse(real.exists(null));
+        assertTrue(real.exists("default"));
         start(real);
         try (ClientSession session = session("api", "right-password")) {
             session.auth().verify(WAIT);
             String help = exec(session, "help");
             assertTrue(help.contains("show") && help.contains("help"), help);
+            assertEquals(help, exec(session, "default help"));
         }
     }
 
