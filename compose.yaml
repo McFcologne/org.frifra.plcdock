@@ -27,7 +27,7 @@ services:
       # (ten ports, for example 200-209).
       - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:${PLCDOCK_CAPTURE_PORTS:-100-109}:100-109"
       # SSH console: remove the "#" and set PLCDOCK_SSH_PORT (for example 2222) in .env. Login: the API access accounts.
-      # - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:${PLCDOCK_SSH_PORT}:${PLCDOCK_SSH_PORT}"
+      # - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:${PLCDOCK_SSH_PORT:-2222}:${PLCDOCK_SSH_PORT:-2222}"
     environment:
       # Creates the administrator on the first start when none exists (the setup is open on localhost only, which
       # a container is not). An existing administrator is never changed.
