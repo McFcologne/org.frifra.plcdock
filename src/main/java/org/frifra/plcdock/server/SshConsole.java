@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SshConsole {
     private static final Logger LOG = LoggerFactory.getLogger(SshConsole.class);
     private static final int MAX_SESSIONS = 8;
+    private static final int MAX_CONNECTIONS = 32;
     private static final int MAX_FAILURES = 5;
     private static final int MAX_TRACKED = 10_000;
     private static final long FAILURE_WINDOW_MS = Duration.ofMinutes(10).toMillis();
@@ -70,8 +72,9 @@ final class SshConsole {
     private final Path hostKey;
     private final Login login;
     private final Console console;
-    /** The logged-in sessions. Connections that have not logged in yet are limited by the login timeout instead. */
-    private final Set<Session> sessions = ConcurrentHashMap.newKeySet();
+    /** The logged-in sessions, and all connections including those that have not logged in yet. Guarded by itself. */
+    private final Set<Session> sessions = new HashSet<>();
+    private final Set<Session> connections = new HashSet<>();
     private final Map<String, long[]> failures = new ConcurrentHashMap<>();
     private SshServer server;
 
@@ -158,19 +161,25 @@ final class SshConsole {
         CoreModuleProperties.MAX_AUTH_REQUESTS.set(sshd, 3);
         sshd.addSessionListener(new SessionListener() {
             @Override
+            public void sessionCreated(Session session) {
+                if (!admit(connections, session, MAX_CONNECTIONS)) {
+                    LOG.warn("SSH connection from {} closed: more than {} connections", peerOf(session), MAX_CONNECTIONS);
+                    session.close(false);
+                }
+            }
+
+            @Override
             public void sessionEvent(Session session, Event event) {
-                if (event == Event.Authenticated) {
-                    sessions.add(session);
-                    if (sessions.size() > MAX_SESSIONS) {
-                        LOG.warn("SSH session from {} closed: more than {} sessions", peerOf(session), MAX_SESSIONS);
-                        session.close(false);
-                    }
+                if (event == Event.Authenticated && !admit(sessions, session, MAX_SESSIONS)) {
+                    LOG.warn("SSH session from {} closed: more than {} sessions", peerOf(session), MAX_SESSIONS);
+                    session.close(false);
                 }
             }
 
             @Override
             public void sessionClosed(Session session) {
-                sessions.remove(session);
+                release(connections, session);
+                release(sessions, session);
             }
         });
         // the key is created with the first start and must stay with this installation
@@ -241,6 +250,23 @@ final class SshConsole {
             }
             return new long[] {entry[0] + 1, now};
         });
+    }
+
+    /** Adds the session when there is room; the check and the insertion are one step. */
+    private static boolean admit(Set<Session> set, Session session, int limit) {
+        synchronized (set) {
+            if (set.size() >= limit) {
+                return false;
+            }
+            set.add(session);
+            return true;
+        }
+    }
+
+    private static void release(Set<Session> set, Session session) {
+        synchronized (set) {
+            set.remove(session);
+        }
     }
 
     private static String peerOf(Session session) {

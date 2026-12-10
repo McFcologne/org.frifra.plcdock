@@ -262,6 +262,38 @@ class SshConsoleTest {
     }
 
     @Test
+    void sessionsThatLogInAtTheSameTimeNeverExceedTheLimit() throws Exception {
+        start();
+        List<ClientSession> sessions = new ArrayList<>();
+        for (int count = 0; count < 14; count++) {
+            sessions.add(session("api", "right-password"));
+        }
+        try {
+            List<Thread> threads = new ArrayList<>();
+            for (ClientSession session : sessions) {
+                Thread thread = Thread.ofPlatform().start(() -> {
+                    try {
+                        session.auth().verify(WAIT);
+                    } catch (Exception closedByTheLimit) {
+                        // one of the sessions beyond the limit
+                    }
+                });
+                threads.add(thread);
+            }
+            for (Thread thread : threads) {
+                thread.join();
+            }
+            Thread.sleep(500);
+            long alive = sessions.stream().filter(session -> !session.isClosed()).count();
+            assertEquals(8, alive, "exactly the limit stays logged in");
+        } finally {
+            for (ClientSession session : sessions) {
+                session.close();
+            }
+        }
+    }
+
+    @Test
     void aServerWithoutAPortIsOff() {
         server = new SshConsole(0, "127.0.0.1", directory.resolve("hostkey"), (user, password, peer) -> true, plcs);
         server.start();
