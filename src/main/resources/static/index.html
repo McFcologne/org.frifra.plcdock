@@ -133,19 +133,19 @@
               <button class="btn icon danger" type="button" id="mc-delete" data-icon="trash" onclick="macroDelete()">Delete</button>
             </span>
           </div>
-          <div class="mc-body">
+          <div class="mc-body" id="mc-body">
             <aside class="mc-library" aria-label="Macro library">
               <div class="mc-library-head"><b>Macros</b><span id="mc-count"></span></div>
               <input type="search" id="mc-filter" placeholder="Search macros" aria-label="Search macros">
               <ul id="mc-list" class="mc-list"></ul>
             </aside>
-            <div class="mc-main">
+            <div class="mc-main" id="mc-main">
               <p id="mc-empty" class="mc-hint">Pick a macro or create a new one. A macro is a stored list of steps for this PLC: check a condition, switch something, wait, check the result.</p>
               <div id="mc-editor" hidden>
                 <div class="mc-title">
-                  <input type="text" id="mc-name" maxlength="80" placeholder="Name of the macro" aria-label="Name of the macro">
+                  <label class="mc-idrow"><span>Name</span><input type="text" id="mc-name" maxlength="80" placeholder="Name of the macro" aria-label="Name of the macro"></label>
+                  <label class="mc-idrow"><span>ID</span><input type="text" id="mc-id" maxlength="60" spellcheck="false" title="The ID calls the macro (command, REST). It stays when the macro is renamed."></label>
                 </div>
-                <label class="mc-idrow"><span>ID</span><input type="text" id="mc-id" maxlength="60" spellcheck="false" title="The ID calls the macro (command, REST). It stays when the macro is renamed."></label>
                 <div id="mc-steps"></div>
                 <div id="mc-add" class="mc-add"></div>
                 <div id="mc-run" class="mc-run" hidden></div>
