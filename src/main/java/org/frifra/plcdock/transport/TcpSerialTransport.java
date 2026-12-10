@@ -66,6 +66,28 @@ public final class TcpSerialTransport implements SerialTransport {
         }
     }
 
+    @Override
+    public int available() throws IOException {
+        return input.available();
+    }
+
+    @Override
+    public int discardPending() throws IOException {
+        int discarded = 0;
+        byte[] scratch = new byte[256];
+        while (input.available() > 0) {
+            int count = input.read(scratch, 0, Math.min(scratch.length, input.available()));
+            if (count <= 0) {
+                break;
+            }
+            discarded += count;
+        }
+        if (trace != null && discarded > 0) {
+            trace.accept("DISCARD " + discarded + " unexpected bytes");
+        }
+        return discarded;
+    }
+
     public void setReadTimeout(int millis) throws IOException {
         if (millis <= 0) {
             throw new IllegalArgumentException("Read timeout must be positive");

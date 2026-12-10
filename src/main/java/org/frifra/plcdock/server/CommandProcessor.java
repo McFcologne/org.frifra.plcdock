@@ -4,6 +4,8 @@ import jakarta.annotation.PreDestroy;
 import org.frifra.plcdock.protocol.EasyProtocol;
 import org.springframework.stereotype.Service;
 
+import tools.jackson.databind.JsonNode;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,7 +45,13 @@ final class CommandProcessor {
 
     private final HealthMonitor health;
 
-    CommandProcessor(AdapterRegistry registry, ActivityLog log, HealthMonitor health) {
+    private final MacroStore macroStore;
+    private final MacroRunner macroRunner = new MacroRunner();
+    /** Macros of one PLC run one after the other. */
+    private final Map<String, Object> macroLocks = new ConcurrentHashMap<>();
+
+    CommandProcessor(AdapterRegistry registry, ActivityLog log, HealthMonitor health, MacroStore macroStore) {
+        this.macroStore = macroStore;
         this.health = health;
         this.registry = registry;
         this.log = log;
@@ -120,6 +128,13 @@ final class CommandProcessor {
                                 : " (the adapter reports: " + chain + ")");
             }
             case "identify" -> OK + "EASY device " + adapter.identify();
+            case "list_macros" -> OK + String.join("\r\n",
+                    macroStore.list(adapter.name()).stream().map(macro -> macro.path("id").asText() + " (" + macro.path("name").asText() + ")").toList());
+            case "run_macro" -> {
+                require(args, 1);
+                boolean dry = args.size() > 1 && args.getLast().equalsIgnoreCase("dry");
+                yield macroText(runMacro(adapter, String.join(" ", dry ? args.subList(0, args.size() - 1) : args), dry));
+            }
             case "getcurrent_baudrate" -> OK + adapter.baudRate();
             case "get_userwaitingtime" -> OK + adapter.waitingTime();
             case "set_userwaitingtime" -> OK + adapter.setWaitingTime(integer(args, 0));
@@ -314,6 +329,60 @@ final class CommandProcessor {
     }
 
     /**
+     * Runs the macro of this PLC that is named {@code reference} (name or slug), or only reads and reports with
+     * {@code dry}. Macros of one PLC run one at a time. Reads and writes use the same functions as the commands.
+     */
+    MacroRunner.Result runMacro(AdapterSession adapter, String reference, boolean dry) {
+        JsonNode macro = macroStore.find(adapter.name(), reference);
+        if (macro == null) {
+            throw new IllegalArgumentException("Unknown macro: " + reference);
+        }
+        synchronized (macroLocks.computeIfAbsent(adapter.name(), key -> new Object())) {
+            MacroRunner.Plc plc = new MacroRunner.Plc() {
+                @Override
+                public int read(int net, int object, int index) throws IOException {
+                    // The same read as read_operand: the value of one operand (a bit of an input, output or marker image),
+                    // not the raw image that read_object_value returns for these objects.
+                    return (int) scanObject(adapter, net, object).stream()
+                            .filter(operand -> operand.index() == index).findFirst()
+                            .orElseThrow(() -> new IllegalArgumentException("Operand index is not available: " + index))
+                            .value();
+                }
+
+                @Override
+                public void write(int net, int object, int index, int length, String data) throws IOException {
+                    writeObjectValue(adapter, List.of(String.valueOf(net), String.valueOf(object),
+                            String.valueOf(index), String.valueOf(length), data));
+                }
+            };
+            return macroRunner.run(macro, plc, dry, Thread::sleep);
+        }
+    }
+
+    /** As {@link #runMacro}, and the call and its outcome are written to the live log (for the REST API). */
+    MacroRunner.Result runMacroLogged(AdapterSession adapter, String reference, boolean dry) {
+        String folder = adapter.folderName().isEmpty() ? "/" : "/" + adapter.folderName() + "/";
+        log.add(folder, "cmd", "run_macro " + reference + (dry ? " dry" : ""));
+        try {
+            MacroRunner.Result result = runMacro(adapter, reference, dry);
+            log.add(folder, result.status().equals(MacroRunner.FAILED) ? "err" : "ok", macroText(result).replace("\r\n", " | "));
+            return result;
+        } catch (IllegalArgumentException failure) {
+            log.add(folder, "err", "ERROR " + failure.getMessage());
+            throw failure;
+        }
+    }
+
+    private static String macroText(MacroRunner.Result result) {
+        String head = switch (result.status()) {
+            case MacroRunner.DONE -> "OK " + result.message();
+            case MacroRunner.SKIPPED -> "OK SKIPPED " + result.message();
+            default -> "ERROR " + result.message();
+        };
+        return result.steps().isEmpty() ? head : head + "\r\n" + String.join("\r\n", result.steps());
+    }
+
+    /**
      * WRITE_OBJECT_VALUE NetId Obj Index Length Data, or Data1|Data2|Ms for a pulse: Data1 is written at once,
      * Data2 follows after Ms milliseconds without blocking the caller.
      */
@@ -430,7 +499,8 @@ final class CommandProcessor {
         List<String> commands = new ArrayList<>(connection);
         commands.addAll(DEVICE_COMMANDS.keySet());
         commands.addAll(List.copyOf(commands).stream().map(name -> "mc_" + name).toList());
-        commands.addAll(List.of("mc_closeall", "getlastsystemerror", "show", "set", "help", "quit", "identify", "test_tcp"));
+        commands.addAll(List.of("mc_closeall", "getlastsystemerror", "show", "set", "help", "quit", "identify", "test_tcp",
+                "run_macro", "list_macros"));
         return commands.stream().sorted().toList();
     }
 }

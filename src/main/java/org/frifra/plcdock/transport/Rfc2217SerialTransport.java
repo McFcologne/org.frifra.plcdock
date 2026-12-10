@@ -210,6 +210,28 @@ public final class Rfc2217SerialTransport implements SerialTransport {
         return Byte.toUnsignedInt(octet[0]);
     }
 
+    /** Reads and drops the serial data that is waiting; control messages (the signature reply, notifications) are still handled. */
+    @Override
+    public int available() throws IOException {
+        return earlyData.size() + wire.available();
+    }
+
+    @Override
+    public int discardPending() throws IOException {
+        int discarded = earlyData.size();
+        earlyData.clear();
+        try {
+            while (wire.available() > 0) {
+                if (readToken() >= 0) {
+                    discarded++;
+                }
+            }
+        } catch (java.net.SocketTimeoutException partialMessage) {
+            // the rest of a control message has not arrived yet: it is handled by the next read
+        }
+        return discarded;
+    }
+
     @Override
     public void write(byte[] buffer, int offset, int length) throws IOException {
         Objects.checkFromIndexSize(offset, length, buffer.length);
