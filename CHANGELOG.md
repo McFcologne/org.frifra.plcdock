@@ -5,6 +5,12 @@
 - Console: the history lists every command that reaches the server, also those of the REST API, `easy.cmd` and other consoles (the log already showed them). A button above the history shows only the commands of this console; the hover text of an entry names the caller. The history keeps the last 200 commands.
 - History: the unused `POST /internal/history` is removed (the console only reads and clears the history).
 - SSH console replaces the Telnet window (`plcdock.telnet-port` no longer exists): `plcdock.ssh-port` turns it on, the login is that of the API access (administrator or API account, IP whitelist applies), and `ssh host` opens a command line for all PLCs. `use <plc>` or a PLC name in front of a command picks the PLC, and `ssh host cellar show server` runs a single command. See the manual, section SSH console.
+- Security: `X-Console-Silent` can suppress history entries only for safe background reads, never for `easy.cmd` commands. The SSH console accepts at most 16 connections including those still at login, in addition to its limit of 8 logged-in sessions.
+
+## 0.6.1
+
+- Console: the history lists every command that reaches the server, also those of the REST API, `easy.cmd` and other consoles (the log already showed them). A button above the history shows only the commands of this console; the hover text of an entry names the caller. The history keeps the last 200 commands.
+- History: the unused `POST /internal/history` is removed (the console only reads and clears the history).
 
 ## 0.6.0
 
