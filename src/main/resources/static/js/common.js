@@ -29,6 +29,14 @@ const ICONS = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'
   ,close: '<path d="M6 6l12 12M18 6L6 18"/>'
+  ,plus: '<path d="M12 5v14M5 12h14"/>'
+  ,upload: '<path d="M12 16V3M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>'
+  ,download: '<path d="M12 3v13M7 11l5 5 5-5"/><path d="M5 20h14"/>'
+  ,save: '<path d="M5 3h12l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/>'
+  ,check: '<path d="M5 12l4 4L19 6"/>'
+  ,play: '<path d="M8 5v14l11-7z"/>'
+  ,copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4"/>'
+  ,trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'
 };
 
 function icon(name, size = 18) {

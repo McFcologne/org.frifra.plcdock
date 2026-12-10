@@ -45,6 +45,10 @@ function macroSlug(name) {
   return name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .normalize('NFD').replace(/\p{M}+/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
+
+const MACRO_EXPORT_FORMAT = 'plcdock-macros';
+const MACRO_EXPORT_VERSION = 1;
+
 function macroApi(path = '') {
   return base() + '/api/v1/macros' + path;
 }
@@ -99,25 +103,45 @@ async function macroLoad() {
 }
 
 function macroRenderAll() {
+  const filter = document.getElementById('mc-filter');
+  filter.oninput = macroRenderList;
   macroRenderList();
   macroRenderEditor();
 }
 
+function macroSummary(macro) {
+  const steps = macro.steps || [];
+  const writes = steps.filter(step => step.type === 'then').reduce((count, step) => count + (step.actions || []).length, 0);
+  const parts = [steps.length + ' ' + t('steps')];
+  if (writes) parts.push(writes + ' ' + t(writes === 1 ? 'write' : 'writes'));
+  return parts.join(' · ');
+}
+
 function macroRenderList() {
   const list = document.getElementById('mc-list');
+  const filter = document.getElementById('mc-filter');
+  const query = filter.value.trim().toLowerCase();
+  const shown = macroList.filter(macro => !query || (macro.name + ' ' + macro.id).toLowerCase().includes(query));
+  document.getElementById('mc-count').textContent = t('{0} macros', macroList.length);
   list.replaceChildren();
-  macroList.forEach(macro => {
+  shown.forEach(macro => {
     const li = document.createElement('li');
-    li.textContent = macro.name;
     li.className = macro.id === macroOriginalId ? 'active' : '';
     li.title = macro.id;
     li.onclick = () => macroOpen(macro);
+    const name = document.createElement('span');
+    name.className = 'mc-list-name';
+    name.textContent = macro.name;
+    const summary = document.createElement('span');
+    summary.className = 'mc-list-summary';
+    summary.textContent = macroSummary(macro);
+    li.append(name, summary);
     list.append(li);
   });
-  if (!macroList.length) {
+  if (!shown.length) {
     const li = document.createElement('li');
     li.className = 'empty';
-    li.textContent = t('No macros yet');
+    li.textContent = macroList.length ? t('No matching macros') : t('No macros yet');
     list.append(li);
   }
 }
@@ -184,14 +208,21 @@ function macroOperandRow(operand, writable, onChange) {
   });
   kind.value = operand.object;
   const net = document.createElement('input');
-  net.type = 'number'; net.min = 0; net.max = 8; net.className = 'mc-num'; net.title = 'NET-ID';
+  net.type = 'number'; net.min = 0; net.max = 8; net.className = 'mc-num mc-net'; net.title = 'NET-ID';
   net.value = operand.net;
   const index = document.createElement('input');
-  index.type = 'number'; index.min = 0; index.max = 65535; index.className = 'mc-num'; index.title = t('Index');
+  index.type = 'number'; index.min = 0; index.max = 65535; index.className = 'mc-num mc-index'; index.title = t('Index');
   index.value = operand.index;
-  const label = document.createElement('span');
-  label.className = 'mc-label';
-  const refresh = () => { label.textContent = names[operand.net + '.' + operand.object + '.' + operand.index] || ''; };
+  const reference = document.createElement('span');
+  reference.className = 'mc-reference';
+  const refresh = () => {
+    const address = macroKindLetter(operand.object) + operand.index;
+    const name = names[operand.net + '.' + operand.object + '.' + operand.index];
+    reference.replaceChildren();
+    const code = document.createElement('strong');
+    code.textContent = address;
+    reference.append(code, document.createTextNode((name ? ' · ' + name : '') + ' · NET ' + operand.net));
+  };
   refresh();
   const changed = () => { refresh(); onChange(); };
   kind.onchange = () => { operand.object = +kind.value; changed(); };
@@ -205,7 +236,7 @@ function macroOperandRow(operand, writable, onChange) {
     search.value = '';
     changed();
   };
-  row.append(search, kind, document.createTextNode(' NET '), net, document.createTextNode(' #'), index, label);
+  row.append(search, kind, document.createTextNode(' NET '), net, document.createTextNode(' #'), index, reference);
   return row;
 }
 
@@ -294,7 +325,9 @@ function macroConditions(step) {
     });
     op.value = condition.op || '==';
     op.onchange = () => { condition.op = op.value; macroTouch(); };
-    row.append(macroOperandRow(condition, false, macroTouch), op, macroNumberInput(condition, 'value', -2147483648, 2147483647),
+    const value = macroNumberInput(condition, 'value', -2147483648, 2147483647);
+    value.classList.add('mc-value');
+    row.append(macroOperandRow(condition, false, macroTouch), op, value,
       macroIconButton('×', t('Remove condition'), () => { step.conditions.splice(i, 1); macroTouch(); macroRenderEditor(); }, step.conditions.length < 2));
     box.append(row);
   });
@@ -328,9 +361,13 @@ function macroActions(step) {
     };
     row.append(macroOperandRow(action, true, macroTouch), mode);
     if (action.mode === 'set') {
-      row.append(macroNumberInput(action, 'value', 0, 255));
+      const value = macroNumberInput(action, 'value', 0, 255);
+      value.classList.add('mc-value');
+      row.append(value);
     } else {
-      row.append(macroNumberInput(action, 'ms', 1, 60000), document.createTextNode(' ms'));
+      const duration = macroNumberInput(action, 'ms', 1, 60000);
+      duration.classList.add('mc-duration');
+      row.append(duration, document.createTextNode(' ms'));
     }
     row.append(macroIconButton('×', t('Remove action'), () => { step.actions.splice(i, 1); macroTouch(); macroRenderEditor(); }, step.actions.length < 2));
     box.append(row);
@@ -365,7 +402,9 @@ function macroStepBlock(step, i, count) {
   } else if (step.type === 'wait') {
     const row = document.createElement('div');
     row.className = 'mc-row';
-    row.append(macroNumberInput(step, 'ms', 0, 10000), document.createTextNode(' ms'));
+    const duration = macroNumberInput(step, 'ms', 0, 10000);
+    duration.classList.add('mc-duration');
+    row.append(duration, document.createTextNode(' ms'));
     block.append(row);
   } else {
     block.append(macroConditions(step),
@@ -415,7 +454,7 @@ function macroRenderCall() {
   box.replaceChildren();
   if (!macroOriginalId) { box.textContent = t('Save the macro to get its call.'); return; }
   [['Command', 'run_macro ' + macroOriginalId],
-    ['curl', "curl -X POST '" + location.origin + macroApi('/' + macroOriginalId + '/run') + "'"]].forEach(([label, text]) => {
+    ['curl', "curl -X POST '" + macroApi('/' + macroOriginalId + '/run') + "'"]].forEach(([label, text]) => {
     const line = document.createElement('div');
     const name = document.createElement('span');
     name.textContent = label;
@@ -512,6 +551,156 @@ async function macroDelete() {
     macroStatus(t('Deleted'));
   } catch (error) {
     macroStatus(t('Could not delete') + ': ' + error.message, true);
+  }
+}
+
+function macroUsedOperands(macros) {
+  const operands = new Map();
+  macros.forEach(macro => (macro.steps || []).forEach(step => {
+    const values = step.type === 'then' ? step.actions : step.conditions;
+    (values || []).forEach(value => {
+      if (![value.net, value.object, value.index].every(Number.isInteger)) return;
+      operands.set(value.net + '.' + value.object + '.' + value.index, value);
+    });
+  }));
+  return operands;
+}
+
+function macroPayload(macros, labels) {
+  return { format: MACRO_EXPORT_FORMAT, version: MACRO_EXPORT_VERSION, macros, labels };
+}
+
+async function macroChecksum(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function macroGzip(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Blob([await new Response(stream).arrayBuffer()], { type: 'application/gzip' });
+}
+
+async function macroBundle(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (!gzipped) return JSON.parse(new TextDecoder().decode(bytes));
+  if (!('DecompressionStream' in window)) throw new Error(t('This browser cannot open compressed macro files'));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+
+// A macro file intentionally holds only macro definitions and the labels of its referenced operands. The labels are
+// comparison data, never imported settings: they can warn about a mismatched PLC project without changing it.
+async function macroExport() {
+  const macros = macroList;
+  const names = macroNames();
+  const labels = {};
+  macroUsedOperands(macros).forEach((value, key) => {
+    if (names[key]) labels[key] = names[key];
+  });
+  try {
+    const payload = macroPayload(macros, labels);
+    const file = { ...payload, checksum: await macroChecksum(payload) };
+    const url = URL.createObjectURL(await macroGzip(JSON.stringify(file)));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'plcdock-macros.json.gz';
+    link.click();
+    URL.revokeObjectURL(url);
+    macroStatus(t('Exported {0} macros', macros.length));
+  } catch (error) {
+    macroStatus(t('Could not export macros') + ': ' + error.message, true);
+  }
+}
+
+function macroConflicting(existing, macro) {
+  const name = String(macro.name || '').trim().toLowerCase();
+  const id = String(macro.id || macroSlug(macro.name || '')).trim().toLowerCase();
+  return existing.find(saved => saved.id.toLowerCase() === id
+    || saved.name.trim().toLowerCase() === name
+    || macroSlug(saved.name).toLowerCase() === macroSlug(macro.name || '').toLowerCase());
+}
+
+function macroImportCopy(macro, existing) {
+  const copy = JSON.parse(JSON.stringify(macro));
+  const taken = new Set(existing.map(item => item.name.trim().toLowerCase()));
+  const stem = (copy.name.trim() || t('Macro')) + ' ' + t('copy');
+  let name = stem;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = stem + ' ' + n;
+  copy.name = name;
+  delete copy.id;
+  return copy;
+}
+
+function macroLabelComparison(labels) {
+  const target = macroNames();
+  const rows = [];
+  Object.entries(labels || {}).forEach(([key, source]) => {
+    if (typeof source !== 'string' || !source.trim()) return;
+    const destination = target[key];
+    if (destination === source) return;
+    rows.push({ key, source, destination: destination || '' });
+  });
+  return rows;
+}
+
+async function macroImport(file) {
+  if (!file) return;
+  try {
+    let bundle;
+    try { bundle = await macroBundle(file); } catch (error) { throw new Error(t('This is not a PlcDock macro file')); }
+    if (!bundle || bundle.format !== MACRO_EXPORT_FORMAT || bundle.version !== MACRO_EXPORT_VERSION || !Array.isArray(bundle.macros)
+      || typeof bundle.checksum !== 'string' || bundle.checksum !== await macroChecksum(macroPayload(bundle.macros, bundle.labels || {}))) {
+      throw new Error(t('This is not a PlcDock macro file'));
+    }
+    const conflicts = bundle.macros.filter(macro => macroConflicting(macroList, macro)).length;
+    const labelWarnings = macroLabelComparison(bundle.labels);
+    const message = t('"{0}" contains {1} macros. {2} conflict with a macro of this PLC. The numeric operands are kept exactly; names are not imported.', file.name, bundle.macros.length, conflicts)
+      + (labelWarnings.length ? '\n\n' + t('{0} referenced labels do not match this PLC. Check them before importing.', labelWarnings.length) : '');
+    const values = await appDialog({
+      title: t('Import macros'),
+      message,
+      code: labelWarnings.length ? labelWarnings.slice(0, 12).map(row => row.key + ': ' + row.source + ' → ' + (row.destination || t('no local label'))).join('\n')
+        + (labelWarnings.length > 12 ? '\n…' : '') : '',
+      fields: [{ label: t('When a macro already exists'), value: 'copy', other: false, options: [
+        { value: 'copy', label: t('Import as copies (recommended)') },
+        { value: 'skip', label: t('Skip conflicting macros') },
+        { value: 'replace', label: t('Replace conflicting macros') },
+      ] }],
+      ok: t('Import')
+    });
+    if (!values) return;
+    const policy = values[0];
+    const pending = [];
+    const simulated = [...macroList];
+    for (const macro of bundle.macros) {
+      if (!macro || typeof macro !== 'object') throw new Error(t('The macro file contains an invalid macro'));
+      const conflict = macroConflicting(simulated, macro);
+      if (conflict && policy === 'skip') continue;
+      const incoming = conflict && policy === 'copy' ? macroImportCopy(macro, simulated) : macro;
+      pending.push({ macro: incoming, replacing: conflict?.id || null });
+      const index = conflict ? simulated.indexOf(conflict) : -1;
+      if (index >= 0 && policy === 'replace') simulated[index] = incoming;
+      else simulated.push(incoming);
+    }
+    let imported = 0;
+    for (const item of pending) {
+      const reference = item.replacing || item.macro.id || macroSlug(item.macro.name) || 'macro';
+      const response = await apiFetch(macroApi('/' + encodeURIComponent(reference)), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item.macro),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || response.status);
+      imported++;
+    }
+    await macroLoad();
+    macroRenderAll();
+    macroStatus(t('Imported {0} macros', imported));
+  } catch (error) {
+    macroStatus(t('Could not import macros') + ': ' + error.message, true);
+  } finally {
+    document.getElementById('mc-import-file').value = '';
   }
 }
 

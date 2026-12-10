@@ -118,12 +118,19 @@
         </section>
         <section id="macro-panel" hidden aria-label="Macros">
           <div class="ed-toolbar">
-            <button class="btn" type="button" onclick="macroNew()">New macro</button>
+            <button class="btn icon" type="button" data-icon="plus" onclick="macroNew()">New macro</button>
+            <button class="btn icon" type="button" id="mc-import" data-icon="upload" onclick="document.getElementById('mc-import-file').click()">Import …</button>
+            <button class="btn icon" type="button" id="mc-export" data-icon="download" onclick="macroExport()">Export</button>
+            <input type="file" id="mc-import-file" accept="application/json,.json" hidden onchange="macroImport(this.files[0])">
             <span class="spacer"></span>
             <span id="mc-status" class="mc-status" role="status"></span>
           </div>
           <div class="mc-body">
-            <ul id="mc-list" class="mc-list"></ul>
+            <aside class="mc-library" aria-label="Macro library">
+              <div class="mc-library-head"><b>Macros</b><span id="mc-count"></span></div>
+              <input type="search" id="mc-filter" placeholder="Search macros" aria-label="Search macros">
+              <ul id="mc-list" class="mc-list"></ul>
+            </aside>
             <div class="mc-main">
               <p id="mc-empty" class="mc-hint">Pick a macro or create a new one. A macro is a stored list of steps for this PLC: check a condition, switch something, wait, check the result.</p>
               <div id="mc-editor" hidden>
@@ -131,11 +138,11 @@
                   <input type="text" id="mc-name" maxlength="80" placeholder="Name of the macro" aria-label="Name of the macro">
                   <span id="mc-dirty" class="mc-dirty" hidden>unsaved</span>
                   <span class="spacer"></span>
-                  <button class="btn primary" type="button" id="mc-save" onclick="macroSave()">Save</button>
-                  <button class="btn" type="button" id="mc-test" onclick="macroExecute(true)" title="Reads only and reports what would happen">Test run</button>
-                  <button class="btn" type="button" id="mc-exec" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC">Run</button>
-                  <button class="btn" type="button" id="mc-copy" onclick="macroDuplicate()" title="Copy this macro under a new name">Duplicate</button>
-                  <button class="btn danger" type="button" id="mc-delete" onclick="macroDelete()">Delete</button>
+                  <button class="btn icon primary" type="button" id="mc-save" data-icon="save" onclick="macroSave()">Save</button>
+                  <button class="btn icon" type="button" id="mc-test" data-icon="check" onclick="macroExecute(true)" title="Reads only and reports what would happen">Test run</button>
+                  <button class="btn icon" type="button" id="mc-exec" data-icon="play" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC">Run</button>
+                  <button class="btn icon" type="button" id="mc-copy" data-icon="copy" onclick="macroDuplicate()" title="Copy this macro under a new name">Duplicate</button>
+                  <button class="btn icon danger" type="button" id="mc-delete" data-icon="trash" onclick="macroDelete()">Delete</button>
                 </div>
                 <label class="mc-idrow"><span>ID</span><input type="text" id="mc-id" maxlength="60" spellcheck="false" title="The ID calls the macro (command, REST). It stays when the macro is renamed."></label>
                 <div id="mc-steps"></div>
