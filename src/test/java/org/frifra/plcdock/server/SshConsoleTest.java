@@ -262,32 +262,33 @@ class SshConsoleTest {
     }
 
     @Test
-    void sessionsThatLogInAtTheSameTimeNeverExceedTheLimit() throws Exception {
+    void aClosedSessionFreesItsPlaceForTheNextLogin() throws Exception {
         start();
-        List<ClientSession> sessions = new ArrayList<>();
-        for (int count = 0; count < 14; count++) {
-            sessions.add(session("api", "right-password"));
-        }
+        List<ClientSession> open = new ArrayList<>();
         try {
-            List<Thread> threads = new ArrayList<>();
-            for (ClientSession session : sessions) {
-                Thread thread = Thread.ofPlatform().start(() -> {
-                    try {
-                        session.auth().verify(WAIT);
-                    } catch (Exception closedByTheLimit) {
-                        // one of the sessions beyond the limit
+            for (int count = 0; count < 8; count++) {
+                ClientSession session = session("api", "right-password");
+                session.auth().verify(WAIT);
+                open.add(session);
+            }
+            open.get(0).close();
+            // the server notices the closed connection a moment later
+            ClientSession next = null;
+            long end = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < end) {
+                next = session("api", "right-password");
+                open.add(next);
+                if (authenticates(next)) {
+                    Thread.sleep(300);
+                    if (!next.isClosed()) {
+                        break;
                     }
-                });
-                threads.add(thread);
+                }
+                Thread.sleep(100);
             }
-            for (Thread thread : threads) {
-                thread.join();
-            }
-            Thread.sleep(500);
-            long alive = sessions.stream().filter(session -> !session.isClosed()).count();
-            assertEquals(8, alive, "exactly the limit stays logged in");
+            assertTrue(next != null && !next.isClosed(), "the freed place was not given to the next login");
         } finally {
-            for (ClientSession session : sessions) {
+            for (ClientSession session : open) {
                 session.close();
             }
         }

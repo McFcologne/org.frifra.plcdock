@@ -43,7 +43,6 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SshConsole {
     private static final Logger LOG = LoggerFactory.getLogger(SshConsole.class);
     private static final int MAX_SESSIONS = 8;
-    private static final int MAX_CONNECTIONS = 32;
     private static final int MAX_FAILURES = 5;
     private static final int MAX_TRACKED = 10_000;
     private static final long FAILURE_WINDOW_MS = Duration.ofMinutes(10).toMillis();
@@ -72,9 +71,8 @@ final class SshConsole {
     private final Path hostKey;
     private final Login login;
     private final Console console;
-    /** The logged-in sessions, and all connections including those that have not logged in yet. Guarded by itself. */
+    /** The logged-in sessions. Guarded by itself. Connections that have not logged in yet are not counted: they end with the login timeout. */
     private final Set<Session> sessions = new HashSet<>();
-    private final Set<Session> connections = new HashSet<>();
     private final Map<String, long[]> failures = new ConcurrentHashMap<>();
     private SshServer server;
 
@@ -157,17 +155,9 @@ final class SshConsole {
         sshd.setShellFactory(channel -> new SshShell(console, source(channel.getSession()), null));
         sshd.setCommandFactory((channel, command) -> new SshShell(console, source(channel.getSession()), command));
         CoreModuleProperties.IDLE_TIMEOUT.set(sshd, Duration.ofMinutes(10));
-        CoreModuleProperties.AUTH_TIMEOUT.set(sshd, Duration.ofSeconds(30));
+        CoreModuleProperties.AUTH_TIMEOUT.set(sshd, Duration.ofSeconds(10));
         CoreModuleProperties.MAX_AUTH_REQUESTS.set(sshd, 3);
         sshd.addSessionListener(new SessionListener() {
-            @Override
-            public void sessionCreated(Session session) {
-                if (!admit(connections, session, MAX_CONNECTIONS)) {
-                    LOG.warn("SSH connection from {} closed: more than {} connections", peerOf(session), MAX_CONNECTIONS);
-                    session.close(false);
-                }
-            }
-
             @Override
             public void sessionEvent(Session session, Event event) {
                 if (event == Event.Authenticated && !admit(sessions, session, MAX_SESSIONS)) {
@@ -178,7 +168,6 @@ final class SshConsole {
 
             @Override
             public void sessionClosed(Session session) {
-                release(connections, session);
                 release(sessions, session);
             }
         });
