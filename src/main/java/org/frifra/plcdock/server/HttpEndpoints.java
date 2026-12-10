@@ -284,6 +284,7 @@ final class HttpEndpoints {
             if (body.hasNonNull("rename") && !string(body, "rename").equals(name)) {
                 markers.rename(name, string(body, "rename"));
                 projects.rename(name, string(body, "rename"));
+                macroStore.rename(name.trim(), string(body, "rename").trim().toLowerCase());
             }
             return ResponseEntity.ok(Map.of("ok", true, "adapter", info));
         } catch (IOException | IllegalArgumentException failure) {

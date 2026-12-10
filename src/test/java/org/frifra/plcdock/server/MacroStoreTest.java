@@ -100,4 +100,15 @@ class MacroStoreTest {
         assertThrows(IllegalArgumentException.class, () -> MacroStore.validate(MAPPER.readTree("""
                 {"name":"x","steps":[{"type":"then","actions":[{"net":1,"object":4,"index":1,"mode":"toggle"}]}]}""")));
     }
+
+    @Test
+    void macrosFollowTheRenamedPlc(@TempDir Path directory) throws Exception {
+        MacroStore store = store(directory);
+        store.save("cellar", null, macro("Light on"));
+        store.rename("cellar", "basement");
+        assertTrue(store.list("cellar").isEmpty());
+        assertEquals("light-on", store.list("basement").getFirst().path("id").asText());
+        store.rename("missing", "other");
+        assertTrue(store.list("other").isEmpty());
+    }
 }

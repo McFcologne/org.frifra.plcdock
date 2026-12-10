@@ -147,6 +147,17 @@ final class MacroStore {
         return id;
     }
 
+    /** Moves the macros of a PLC to its new folder name, so a renamed PLC keeps them. */
+    synchronized void rename(String from, String to) throws IOException {
+        JsonNode current = store.section(SECTION);
+        if (!(current instanceof ObjectNode object) || !object.has(from) || from.equals(to)) {
+            return;
+        }
+        ObjectNode copy = object.deepCopy();
+        copy.set(to, copy.remove(from));
+        store.put(SECTION, copy);
+    }
+
     private void write(String plc, List<JsonNode> macros) throws IOException {
         JsonNode current = store.section(SECTION);
         ObjectNode copy = current instanceof ObjectNode object ? object : mapper.createObjectNode();
