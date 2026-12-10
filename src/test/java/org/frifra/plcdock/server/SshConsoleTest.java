@@ -251,6 +251,17 @@ class SshConsoleTest {
     }
 
     @Test
+    void failedLoginsAreCountedPerIpv6NetworkNotPerAddress() throws Exception {
+        String first = SshConsole.lockKey(InetAddress.getByName("2001:db8:1:2:aaaa::1"));
+        String second = SshConsole.lockKey(InetAddress.getByName("2001:db8:1:2:bbbb::2"));
+        String other = SshConsole.lockKey(InetAddress.getByName("2001:db8:1:3::1"));
+        assertEquals(first, second);
+        assertFalse(first.equals(other));
+        assertEquals("192.0.2.7", SshConsole.lockKey(InetAddress.getByName("192.0.2.7")));
+        assertEquals("192.0.2.7", SshConsole.lockKey(InetAddress.getByName("::ffff:192.0.2.7")));
+    }
+
+    @Test
     void aServerWithoutAPortIsOff() {
         server = new SshConsole(0, "127.0.0.1", directory.resolve("hostkey"), (user, password, peer) -> true, plcs);
         server.start();

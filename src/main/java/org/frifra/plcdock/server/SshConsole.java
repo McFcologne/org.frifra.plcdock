@@ -18,12 +18,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +43,7 @@ final class SshConsole {
     private static final Logger LOG = LoggerFactory.getLogger(SshConsole.class);
     private static final int MAX_SESSIONS = 8;
     private static final int MAX_FAILURES = 5;
+    private static final int MAX_TRACKED = 10_000;
     private static final long FAILURE_WINDOW_MS = Duration.ofMinutes(10).toMillis();
 
     /** Decides a login: the name and password, from the given address. */
@@ -194,31 +197,45 @@ final class SshConsole {
         }
         String peer = socket.getAddress().getHostAddress();
         String name = printable(user);
-        if (blocked(peer)) {
+        String key = lockKey(socket.getAddress());
+        if (blocked(key)) {
             LOG.warn("SSH login of '{}' from {} refused: too many failed attempts", name, peer);
             return false;
         }
         if (login.accepts(user, password, socket.getAddress())) {
-            failures.remove(peer);
+            failures.remove(key);
             LOG.info("SSH login of '{}' from {}", name, peer);
             return true;
         }
-        recordFailure(peer);
+        recordFailure(key);
         LOG.warn("SSH login of '{}' from {} failed", name, peer);
         return false;
     }
 
-    private boolean blocked(String peer) {
-        long[] entry = failures.get(peer);
+    /** What a failed login is counted for: the address, for IPv6 the whole /64 network, which one client controls. */
+    static String lockKey(InetAddress address) {
+        byte[] raw = address.getAddress();
+        if (address instanceof Inet6Address && raw.length == 16) {
+            return HexFormat.of().formatHex(raw, 0, 8) + "::/64";
+        }
+        return address.getHostAddress();
+    }
+
+    private boolean blocked(String key) {
+        long[] entry = failures.get(key);
         return entry != null && entry[0] >= MAX_FAILURES && System.currentTimeMillis() - entry[1] < FAILURE_WINDOW_MS;
     }
 
-    private void recordFailure(String peer) {
+    private void recordFailure(String key) {
         long now = System.currentTimeMillis();
         if (failures.size() > 1000) {
             failures.values().removeIf(entry -> now - entry[1] >= FAILURE_WINDOW_MS);
         }
-        failures.compute(peer, (key, entry) -> {
+        if (failures.size() >= MAX_TRACKED && !failures.containsKey(key)) {
+            // the table stays small even when addresses keep changing
+            return;
+        }
+        failures.compute(key, (name, entry) -> {
             if (entry == null || now - entry[1] >= FAILURE_WINDOW_MS) {
                 return new long[] {1, now};
             }
