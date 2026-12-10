@@ -361,6 +361,11 @@ function setMode(mode) {
   document.getElementById('mode-explorer').setAttribute('aria-pressed', String(explorer));
   document.getElementById('mode-editor').setAttribute('aria-pressed', String(editor));
   document.getElementById('mode-macros').setAttribute('aria-pressed', String(macros));
+  // Following the log only makes sense in the console; the editors already fill the workspace, so no fullscreen there
+  const bar = document.getElementById('target-bar');
+  bar.classList.toggle('no-follow', mode !== 'console');
+  bar.classList.toggle('no-full', macros || editor);
+  if ((macros || editor) && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   rememberChoice('mode', mode);
   applySides();
   if (explorer) { loadMarkerNames(); resumeLive(); if (!document.getElementById('display-view').hidden) startDisplayPage(); }

@@ -460,6 +460,7 @@
 .mc-library-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .65rem .8rem .35rem; font-size: .82rem; }
 .mc-library-head span { color: var(--dim); font-size: .75rem; }
 #macro-panel #mc-filter { width: auto; margin: 0 .65rem .55rem; }
+.mc-idrow { margin-left: 0; }
 .mc-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .mc-list li { padding: .5rem .8rem; cursor: pointer; border-left: 3px solid transparent; }
 .mc-list li:hover { background: var(--surface); }
@@ -471,7 +472,6 @@
 .mc-main { overflow-y: auto; padding: .8rem 1rem; }
 .mc-hint { color: var(--dim); }
 .mc-title { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
-.mc-title #mc-name { flex: 1; min-width: 12rem; max-width: 28rem; font-weight: 600; }
 .mc-dirty { font-size: .75rem; color: var(--warn); }
 .mc-step { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: .5rem .7rem; margin-bottom: .6rem; background: var(--surface); }
 .mc-step.mc-then { border-left-color: var(--accent-dark); }
@@ -479,15 +479,23 @@
 .mc-step-head { display: flex; align-items: center; gap: .3rem; margin-bottom: .4rem; }
 .mc-rows { display: flex; flex-direction: column; gap: .35rem; align-items: flex-start; }
 .mc-row, .mc-operand { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
-#macro-panel select, #macro-panel input[type=text], #macro-panel input[type=number] { width: auto; }
-#macro-panel .mc-num { width: 5.2rem; }
-#macro-panel .mc-net { width: 2.8rem; }
-#macro-panel .mc-index { width: 4.8rem; }
-#macro-panel .mc-duration { width: 4.8rem; }
-#macro-panel .mc-search { width: 12rem; }
-#macro-panel .mc-title #mc-name { flex: 1; width: auto; }
+/* One control height and fixed column widths, so the rows of all steps line up. */
+#macro-panel select, #macro-panel input[type=text], #macro-panel input[type=number], #macro-panel input[type=search] {
+  width: auto; height: 2.2rem; padding-block: 0; box-sizing: border-box;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding-inline: .6rem; outline: none;
+}
+#macro-panel input[type=search]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+#macro-panel .mc-search { width: 9rem; }
+#macro-panel select { width: 8.5rem; }
+#macro-panel .mc-net { width: 3.6rem; }
+#macro-panel .mc-index { width: 4.6rem; }
+#macro-panel .mc-op { width: 4.6rem; }
+#macro-panel .mc-mode { width: 6.5rem; }
+#macro-panel .mc-value, #macro-panel .mc-duration { width: 5.5rem; }
+#macro-panel .mc-title #mc-name { flex: none; width: 18rem; font-weight: 600; }
 #macro-panel .mc-field input { width: 100%; }
-.mc-reference { color: var(--dim); font-size: .8rem; white-space: nowrap; padding: .3rem .45rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface2); }
+.mc-reference { display: inline-flex; align-items: center; box-sizing: border-box; width: 14rem; height: 2.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--dim); font-size: .8rem; padding: 0 .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); }
 .mc-reference strong { color: var(--text); font-weight: 600; }
 .mc-field { display: flex; flex-direction: column; gap: .15rem; margin-top: .4rem; font-size: .8rem; color: var(--dim); }
 .mc-field { max-width: 32rem; }
@@ -503,5 +511,7 @@
 .mc-call span { width: 5rem; flex: none; }
 .mc-call code { user-select: all; overflow-wrap: anywhere; color: var(--text); }
 .mc-idrow { display: flex; align-items: center; gap: .5rem; margin: -.4rem 0 .8rem; font-size: .8rem; color: var(--dim); }
-#macro-panel .mc-idrow input { width: 16rem; font-family: var(--mono, monospace); }
+#macro-panel .mc-idrow input { width: 18rem; font-family: var(--mono, monospace); }
 @media (max-width: 720px) { .mc-body { grid-template-columns: 1fr; } .mc-library { max-height: 11rem; border-right: 0; border-bottom: 1px solid var(--border); } }
+
+#target-bar.no-follow .follow, #target-bar.no-full #console-full { display: none; }

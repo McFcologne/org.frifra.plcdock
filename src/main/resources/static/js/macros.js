@@ -318,6 +318,7 @@ function macroConditions(step) {
     const row = document.createElement('div');
     row.className = 'mc-row';
     const op = document.createElement('select');
+    op.className = 'mc-op';
     MACRO_OPS.forEach(value => {
       const option = document.createElement('option');
       option.value = value; option.textContent = value;
@@ -347,6 +348,7 @@ function macroActions(step) {
     const row = document.createElement('div');
     row.className = 'mc-row';
     const mode = document.createElement('select');
+    mode.className = 'mc-mode';
     [['set', 'Set'], ['pulse', 'Pulse']].forEach(([value, text]) => {
       const option = document.createElement('option');
       option.value = value; option.textContent = t(text);
