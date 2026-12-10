@@ -473,6 +473,8 @@
 .mc-hint { color: var(--dim); }
 .mc-title { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
 .mc-dirty { font-size: .75rem; color: var(--warn); }
+.mc-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.mc-actions[hidden] { display: none; }
 .mc-step { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: .5rem .7rem; margin-bottom: .6rem; background: var(--surface); }
 .mc-step.mc-then { border-left-color: var(--accent-dark); }
 .mc-step.mc-wait { border-left-color: var(--dim); }

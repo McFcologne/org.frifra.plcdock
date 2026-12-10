@@ -124,6 +124,14 @@
             <input type="file" id="mc-import-file" accept="application/json,.json" hidden onchange="macroImport(this.files[0])">
             <span class="spacer"></span>
             <span id="mc-status" class="mc-status" role="status"></span>
+            <span id="mc-actions" class="mc-actions" hidden>
+              <span id="mc-dirty" class="mc-dirty" hidden>unsaved</span>
+              <button class="btn icon primary" type="button" id="mc-save" data-icon="save" onclick="macroSave()">Save</button>
+              <button class="btn icon" type="button" id="mc-test" data-icon="check" onclick="macroExecute(true)" title="Reads only and reports what would happen">Test run</button>
+              <button class="btn icon" type="button" id="mc-exec" data-icon="play" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC">Run</button>
+              <button class="btn icon" type="button" id="mc-copy" data-icon="copy" onclick="macroDuplicate()" title="Copy this macro under a new name">Duplicate</button>
+              <button class="btn icon danger" type="button" id="mc-delete" data-icon="trash" onclick="macroDelete()">Delete</button>
+            </span>
           </div>
           <div class="mc-body">
             <aside class="mc-library" aria-label="Macro library">
@@ -136,13 +144,6 @@
               <div id="mc-editor" hidden>
                 <div class="mc-title">
                   <input type="text" id="mc-name" maxlength="80" placeholder="Name of the macro" aria-label="Name of the macro">
-                  <span id="mc-dirty" class="mc-dirty" hidden>unsaved</span>
-                  <span class="spacer"></span>
-                  <button class="btn icon primary" type="button" id="mc-save" data-icon="save" onclick="macroSave()">Save</button>
-                  <button class="btn icon" type="button" id="mc-test" data-icon="check" onclick="macroExecute(true)" title="Reads only and reports what would happen">Test run</button>
-                  <button class="btn icon" type="button" id="mc-exec" data-icon="play" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC">Run</button>
-                  <button class="btn icon" type="button" id="mc-copy" data-icon="copy" onclick="macroDuplicate()" title="Copy this macro under a new name">Duplicate</button>
-                  <button class="btn icon danger" type="button" id="mc-delete" data-icon="trash" onclick="macroDelete()">Delete</button>
                 </div>
                 <label class="mc-idrow"><span>ID</span><input type="text" id="mc-id" maxlength="60" spellcheck="false" title="The ID calls the macro (command, REST). It stays when the macro is renamed."></label>
                 <div id="mc-steps"></div>

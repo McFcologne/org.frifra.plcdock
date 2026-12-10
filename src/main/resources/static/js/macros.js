@@ -419,6 +419,7 @@ function macroRenderEditor() {
   const editor = document.getElementById('mc-editor');
   empty.hidden = !!macroDraft;
   editor.hidden = !macroDraft;
+  document.getElementById('mc-actions').hidden = !macroDraft;
   if (!macroDraft) return;
   const name = document.getElementById('mc-name');
   name.value = macroDraft.name;
