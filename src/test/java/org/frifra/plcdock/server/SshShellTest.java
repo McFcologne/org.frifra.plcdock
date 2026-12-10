@@ -148,9 +148,11 @@ class SshShellTest {
         SshShell shell = new SshShell(plcs, "x", null);
         shell.handle("show\u001b[31m server\u0007");
         assertEquals(List.of("-:show [31m server"), plcs.calls);
+        shell.handle("show\u0085a\u009bb\u2028c\u202ed\u200be\ufeff");
+        assertEquals("-:show a b c d e", plcs.calls.get(1));
         String refused = shell.handle("x".repeat(2001)).text();
         assertTrue(refused.startsWith("ERROR line too long"), refused);
-        assertEquals(1, plcs.calls.size());
+        assertEquals(2, plcs.calls.size());
     }
 
     @Test

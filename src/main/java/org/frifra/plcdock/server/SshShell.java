@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * One SSH session of the {@link SshConsole}: the command line with an editable line and a history (a terminal was
@@ -25,6 +26,7 @@ import java.util.Locale;
 final class SshShell implements Command, Runnable {
     private static final Logger LOG = LoggerFactory.getLogger(SshShell.class);
     private static final int MAX_LINE = 2000;
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
     private static final int MAX_HISTORY = 100;
 
     private final SshConsole.Console console;
@@ -115,8 +117,9 @@ final class SshShell implements Command, Runnable {
         if (line.length() > MAX_LINE) {
             return new Reply("ERROR line too long (at most " + MAX_LINE + " characters)", false);
         }
-        // control characters (escape sequences, line breaks) do not reach the commands, the log or the history
-        String command = line.replaceAll("\\p{Cntrl}", " ").strip();
+        // control characters, invisible formatting characters (zero-width, bidirectional) and line or paragraph
+        // separators do not reach the commands, the log or the history
+        String command = INVISIBLE.matcher(line).replaceAll(" ").strip();
         if (command.isEmpty()) {
             return new Reply("", false);
         }
