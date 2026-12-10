@@ -18,7 +18,7 @@ final class ActivityLog {
     private static final int LIMIT = 500;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
-    /** Caller of the request being handled on this thread (set by {@link SourceFilter} and the telnet listener). */
+    /** Caller of the request being handled on this thread (set by {@link SourceFilter} and the SSH console). */
     static final ThreadLocal<String> SOURCE = new ThreadLocal<>();
 
     /** Console that sent the request being handled on this thread (header {@code X-Console-Client}), empty for other callers. */

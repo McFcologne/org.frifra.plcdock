@@ -13,10 +13,13 @@ services:
     ports:
       - "8083:8083"   # console, setup and REST API
       - "100-109:100-109"   # capture endpoints, one port per PLC (Settings > Developer, Allow other computers); idle until switched on
+      # - "2222:2222"   # SSH console: remove the "#" and set PLCDOCK_SSH_PORT below to the same port (login: the API access accounts)
     environment:
       # Creates the administrator on the first start when none exists. An existing administrator is never changed.
       PLCDOCK_ADMIN_USER: ${PLCDOCK_ADMIN_USER:-admin}
       PLCDOCK_ADMIN_PASSWORD: ${PLCDOCK_ADMIN_PASSWORD:?Set PLCDOCK_ADMIN_PASSWORD in .env}
+      PLCDOCK_SSH_PORT: ${PLCDOCK_SSH_PORT:-0}   # SSH console, off while 0
+      PLCDOCK_SSH_ADDRESS: 0.0.0.0
       TZ: Europe/Berlin
     volumes:
       # Settings, history and logs; the container user (UID 8083) needs write access. It contains the settings with

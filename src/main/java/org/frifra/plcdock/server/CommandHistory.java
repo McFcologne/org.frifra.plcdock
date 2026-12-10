@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Command history, kept on the server in {@code plcdock-history.json}, newest entry first. Every command that reaches the
- * server is entered here (console, REST API, {@code easy.cmd}, Telnet), with the caller and, for the web console, its
+ * server is entered here (console, REST API, {@code easy.cmd}, SSH console), with the caller and, for the web console, its
  * own ID, so that a console can show only its own commands.
  */
 @Service

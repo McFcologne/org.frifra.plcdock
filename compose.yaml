@@ -26,11 +26,16 @@ services:
       # is switched on; the IP whitelist of the Access tab applies. PLCDOCK_CAPTURE_PORTS changes the host ports
       # (ten ports, for example 200-209).
       - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:${PLCDOCK_CAPTURE_PORTS:-100-109}:100-109"
+      # SSH console: remove the "#" and set PLCDOCK_SSH_PORT (for example 2222) in .env. Login: the API access accounts.
+      # - "${PLCDOCK_PUBLISH_ADDRESS:-0.0.0.0}:${PLCDOCK_SSH_PORT}:${PLCDOCK_SSH_PORT}"
     environment:
       # Creates the administrator on the first start when none exists (the setup is open on localhost only, which
       # a container is not). An existing administrator is never changed.
       PLCDOCK_ADMIN_USER: ${PLCDOCK_ADMIN_USER:-admin}
       PLCDOCK_ADMIN_PASSWORD: ${PLCDOCK_ADMIN_PASSWORD:?Set PLCDOCK_ADMIN_PASSWORD in .env}
+      # SSH console (off while the port is 0). To use it set PLCDOCK_SSH_PORT in .env and publish that port above.
+      PLCDOCK_SSH_PORT: ${PLCDOCK_SSH_PORT:-0}
+      PLCDOCK_SSH_ADDRESS: 0.0.0.0
       TZ: ${TIME_ZONE:-Europe/Berlin}
     volumes:
       # Settings, history and logs stay on the host and survive image rebuilds. It contains the settings with

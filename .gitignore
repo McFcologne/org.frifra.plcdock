@@ -10,6 +10,7 @@
 /plcdock-settings.json.tmp
 /plcdock-logins.json
 /plcdock-logins.json.tmp
+/plcdock-ssh-hostkey
 /logs/
 
 # local data (customer/house projects), never committed

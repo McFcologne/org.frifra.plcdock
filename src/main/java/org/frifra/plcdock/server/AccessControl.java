@@ -91,6 +91,34 @@ final class AccessControl {
                 stored.apiUser(), stored.apiPasswordHash()));
     }
 
+    /**
+     * Checks a name and password against the accounts the API accepts: the administrator and the separate API account.
+     * Nothing matches while no account is set up. An unknown name costs as much time as a wrong password.
+     */
+    boolean authenticate(String name, String password) {
+        String hash = null;
+        synchronized (this) {
+            if (name != null && adminConfigured() && stored.user().equals(name)) {
+                hash = stored.passwordHash();
+            } else if (name != null && apiUserConfigured() && stored.apiUser().equals(name)) {
+                hash = stored.apiPasswordHash();
+            }
+        }
+        boolean matches = encoder.matches(password == null ? "" : password, hash == null ? unknownAccountHash() : hash);
+        return hash != null && matches;
+    }
+
+    private volatile String unknownHash;
+
+    private String unknownAccountHash() {
+        String hash = unknownHash;
+        if (hash == null) {
+            hash = encoder.encode("no such account");
+            unknownHash = hash;
+        }
+        return hash;
+    }
+
     synchronized boolean apiUserConfigured() {
         return stored.apiUser() != null && stored.apiPasswordHash() != null;
     }

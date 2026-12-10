@@ -39,7 +39,7 @@ own path. It is built with Spring Boot 4 and Java 27 and has no vendor software 
 - **Direct serial communication.** No vendor software, no Windows: PlcDock speaks the EASY serial protocol itself, through RFC 2217 (COM Port mode) or a transparent raw TCP socket, with automatic detection of the mode.
 - **Several PLCs, one server.** Each PLC has a name, adapter, COM number and baud rate and answers under `/name/`, for example `/cellar/` and `/attic/`.
 - **`easy.cmd` and REST API.** Device identification, clock, program start/stop, lock/unlock, objects (markers also as a pulse), year and 7-day time switches and the `mc_` variants. The REST API lives under `/api/v1` with a Swagger page.
-- **Web console** with live log, command history, marker view and Telnet window (optional).
+- **Web console** with live log, command history and marker view. An optional **SSH console** offers the same commands in a terminal, for all PLCs.
 - **E60 project viewer.** Opens easySoft project files, lists stations and devices and draws each circuit diagram with contacts, coils, operand names and rung comments.
 - **Live circuit view** *(experimental)*. Polls the connected PLC and colours the powered paths of the diagram; contacts whose state is not known are drawn dashed.
 - **E60 editor and writer** *(experimental)*. Adds stations and rungs to a project and saves a new `.e60` file that easySoft opens. Not every element type is implemented yet.

@@ -8,13 +8,14 @@ does not relicense any third-party work.
 | Material | Location | License | Source / required notice |
 | --- | --- | --- | --- |
 | Spring Boot 4.2.0, Spring Framework 7.1.0, Spring Security 7.2.0 | Maven runtime dependency | Apache-2.0 | [Spring Boot](https://github.com/spring-projects/spring-boot/blob/main/LICENSE.txt) |
+| Apache MINA SSHD 2.19.0 (sshd-core, sshd-common) | Maven runtime dependency | Apache-2.0 | [Apache MINA SSHD](https://github.com/apache/mina-sshd/blob/master/LICENSE.txt) |
 | Apache Tomcat Embed 10.1.55 (core, el, websocket) | Maven runtime dependency | Apache-2.0 | [Apache Tomcat](https://www.apache.org/licenses/LICENSE-2.0) |
 | Jackson 3.1.x (annotations 2.21) | Maven runtime dependency | Apache-2.0 | [FasterXML/Jackson](https://github.com/FasterXML/jackson/blob/2.x/LICENSE) |
 | Micrometer 1.15.12 (commons, observation) | Maven runtime dependency | Apache-2.0 | [Micrometer](https://github.com/micrometer-metrics/micrometer/blob/main/LICENSE) |
 | Apache Log4j API and log4j-to-slf4j 2.24.3 | Maven runtime dependency | Apache-2.0 | [Apache Log4j](https://logging.apache.org/log4j/2.x/) |
 | SnakeYAML 2.4 | Maven runtime dependency | Apache-2.0 | [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml) |
 | Logback 1.5.34 | Maven runtime dependency | EPL-1.0 or LGPL-2.1 (used under the EPL-1.0) | [Logback](https://logback.qos.ch/license.html) |
-| SLF4J 2.0.18 | Maven runtime dependency | MIT | [SLF4J](https://www.slf4j.org/license.html) |
+| SLF4J 2.0.18 (including jcl-over-slf4j) | Maven runtime dependency | MIT | [SLF4J](https://www.slf4j.org/license.html) |
 | Jakarta Annotations API 2.1.1 | Maven runtime dependency | EPL-2.0 or GPL-2.0-only with Classpath Exception | [Jakarta Annotations](https://github.com/jakartaee/common-annotations-api/blob/master/LICENSE.md) |
 | Swagger UI 5.32.2 distribution and favicon | `src/main/resources/static/lib/swagger-ui*`, `src/main/resources/static/img/swagger-favicon-*` | Apache-2.0 | Copyright 2020-2021 SmartBear Software Inc.; license text and NOTICE in `static/lib/swagger-ui-LICENSE.txt` and `swagger-ui-NOTICE.txt`; the licenses of the bundled libraries in `swagger-ui-bundle.js.LICENSE.txt`; [source](https://github.com/swagger-api/swagger-ui) |
 | marked 12.0.2 | `src/main/resources/static/lib/marked.min.js` | MIT | Copyright (c) 2011-2024 Christopher Jeffrey; [source](https://github.com/markedjs/marked) |

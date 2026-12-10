@@ -40,7 +40,7 @@ Laufzeit wird keine Hersteller-Software benötigt.
 - **Direkte serielle Kommunikation.** Keine Hersteller-Software, kein Windows: PlcDock spricht das serielle EASY-Protokoll selbst, über RFC 2217 (COM-Port-Modus) oder einen transparenten Raw-TCP-Socket, mit automatischer Erkennung des Modus.
 - **Mehrere SPS, ein Server.** Jede SPS hat Name, Adapter, COM-Nummer und Baudrate und antwortet unter `/name/`, zum Beispiel `/keller/` und `/dachboden/`.
 - **`easy.cmd` und REST-API.** Geräteabfrage, Uhr, Programm starten/stoppen, Sperre, Objekte (Merker auch als Puls), Jahres- und 7-Tage-Zeitschaltuhren und die `mc_`-Varianten. Die REST-API liegt unter `/api/v1` mit Swagger-Seite.
-- **Web-Konsole** mit Live-Log, Befehlsverlauf, Merker-Ansicht und optionalem Telnet-Fenster.
+- **Web-Konsole** mit Live-Log, Befehlsverlauf und Merker-Ansicht. Eine optionale **SSH-Konsole** bietet dieselben Befehle im Terminal, für alle SPS.
 - **E60-Projekt-Viewer.** Öffnet easySoft-Projektdateien, listet Stationen und Geräte und zeichnet jeden Schaltplan mit Kontakten, Spulen, Operandennamen und Strompfad-Kommentaren.
 - **Live-Schaltplan** *(experimentell)*. Fragt die angeschlossene SPS ab und färbt die stromführenden Pfade; Kontakte mit unbekanntem Zustand werden gestrichelt gezeichnet.
 - **E60-Editor und -Schreiber** *(experimentell)*. Fügt einem Projekt Stationen und Strompfade hinzu und speichert eine neue `.e60`-Datei, die easySoft öffnet. Nicht alle Elementtypen sind schon umgesetzt.
