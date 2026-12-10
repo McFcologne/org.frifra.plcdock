@@ -46,9 +46,6 @@ function macroSlug(name) {
     .normalize('NFD').replace(/\p{M}+/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-const MACRO_EXPORT_FORMAT = 'plcdock-macros';
-const MACRO_EXPORT_VERSION = 1;
-
 function macroApi(path = '') {
   return base() + '/api/v1/macros' + path;
 }
@@ -556,149 +553,22 @@ async function macroDelete() {
   }
 }
 
-function macroUsedOperands(macros) {
-  const operands = new Map();
-  macros.forEach(macro => (macro.steps || []).forEach(step => {
-    const values = step.type === 'then' ? step.actions : step.conditions;
-    (values || []).forEach(value => {
-      if (![value.net, value.object, value.index].every(Number.isInteger)) return;
-      operands.set(value.net + '.' + value.object + '.' + value.index, value);
-    });
-  }));
-  return operands;
-}
-
-function macroPayload(macros, labels) {
-  return { format: MACRO_EXPORT_FORMAT, version: MACRO_EXPORT_VERSION, macros, labels };
-}
-
-async function macroChecksum(payload) {
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-async function macroGzip(text) {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-  return new Blob([await new Response(stream).arrayBuffer()], { type: 'application/gzip' });
-}
-
-async function macroBundle(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
-  if (!gzipped) return JSON.parse(new TextDecoder().decode(bytes));
-  if (!('DecompressionStream' in window)) throw new Error(t('This browser cannot open compressed macro files'));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return JSON.parse(await new Response(stream).text());
-}
-
-// A macro file intentionally holds only macro definitions and the labels of its referenced operands. The labels are
-// comparison data, never imported settings: they can warn about a mismatched PLC project without changing it.
+// Export and import use the encrypted settings file, restricted to the macros of all PLCs.
 async function macroExport() {
-  const macros = macroList;
-  const names = macroNames();
-  const labels = {};
-  macroUsedOperands(macros).forEach((value, key) => {
-    if (names[key]) labels[key] = names[key];
-  });
   try {
-    const payload = macroPayload(macros, labels);
-    const file = { ...payload, checksum: await macroChecksum(payload) };
-    const url = URL.createObjectURL(await macroGzip(JSON.stringify(file)));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'plcdock-macros.json.gz';
-    link.click();
-    URL.revokeObjectURL(url);
-    macroStatus(t('Exported {0} macros', macros.length));
+    if (await settingsExportFile(['macros'])) macroStatus(t('Exported'));
   } catch (error) {
     macroStatus(t('Could not export macros') + ': ' + error.message, true);
   }
 }
 
-function macroConflicting(existing, macro) {
-  const name = String(macro.name || '').trim().toLowerCase();
-  const id = String(macro.id || macroSlug(macro.name || '')).trim().toLowerCase();
-  return existing.find(saved => saved.id.toLowerCase() === id
-    || saved.name.trim().toLowerCase() === name
-    || macroSlug(saved.name).toLowerCase() === macroSlug(macro.name || '').toLowerCase());
-}
-
-function macroImportCopy(macro, existing) {
-  const copy = JSON.parse(JSON.stringify(macro));
-  const taken = new Set(existing.map(item => item.name.trim().toLowerCase()));
-  const stem = (copy.name.trim() || t('Macro')) + ' ' + t('copy');
-  let name = stem;
-  for (let n = 2; taken.has(name.toLowerCase()); n++) name = stem + ' ' + n;
-  copy.name = name;
-  delete copy.id;
-  return copy;
-}
-
-function macroLabelComparison(labels) {
-  const target = macroNames();
-  const rows = [];
-  Object.entries(labels || {}).forEach(([key, source]) => {
-    if (typeof source !== 'string' || !source.trim()) return;
-    const destination = target[key];
-    if (destination === source) return;
-    rows.push({ key, source, destination: destination || '' });
-  });
-  return rows;
-}
-
 async function macroImport(file) {
-  if (!file) return;
   try {
-    let bundle;
-    try { bundle = await macroBundle(file); } catch (error) { throw new Error(t('This is not a PlcDock macro file')); }
-    if (!bundle || bundle.format !== MACRO_EXPORT_FORMAT || bundle.version !== MACRO_EXPORT_VERSION || !Array.isArray(bundle.macros)
-      || typeof bundle.checksum !== 'string' || bundle.checksum !== await macroChecksum(macroPayload(bundle.macros, bundle.labels || {}))) {
-      throw new Error(t('This is not a PlcDock macro file'));
+    if (await settingsImportFile(file, ['macros'])) {
+      await macroLoad();
+      macroRenderAll();
+      macroStatus(t('Imported'));
     }
-    const conflicts = bundle.macros.filter(macro => macroConflicting(macroList, macro)).length;
-    const labelWarnings = macroLabelComparison(bundle.labels);
-    const message = t('"{0}" contains {1} macros. {2} conflict with a macro of this PLC. The numeric operands are kept exactly; names are not imported.', file.name, bundle.macros.length, conflicts)
-      + (labelWarnings.length ? '\n\n' + t('{0} referenced labels do not match this PLC. Check them before importing.', labelWarnings.length) : '');
-    const values = await appDialog({
-      title: t('Import macros'),
-      message,
-      code: labelWarnings.length ? labelWarnings.slice(0, 12).map(row => row.key + ': ' + row.source + ' → ' + (row.destination || t('no local label'))).join('\n')
-        + (labelWarnings.length > 12 ? '\n…' : '') : '',
-      fields: [{ label: t('When a macro already exists'), value: 'copy', other: false, options: [
-        { value: 'copy', label: t('Import as copies (recommended)') },
-        { value: 'skip', label: t('Skip conflicting macros') },
-        { value: 'replace', label: t('Replace conflicting macros') },
-      ] }],
-      ok: t('Import')
-    });
-    if (!values) return;
-    const policy = values[0];
-    const pending = [];
-    const simulated = [...macroList];
-    for (const macro of bundle.macros) {
-      if (!macro || typeof macro !== 'object') throw new Error(t('The macro file contains an invalid macro'));
-      const conflict = macroConflicting(simulated, macro);
-      if (conflict && policy === 'skip') continue;
-      const incoming = conflict && policy === 'copy' ? macroImportCopy(macro, simulated) : macro;
-      pending.push({ macro: incoming, replacing: conflict?.id || null });
-      const index = conflict ? simulated.indexOf(conflict) : -1;
-      if (index >= 0 && policy === 'replace') simulated[index] = incoming;
-      else simulated.push(incoming);
-    }
-    let imported = 0;
-    for (const item of pending) {
-      const reference = item.replacing || item.macro.id || macroSlug(item.macro.name) || 'macro';
-      const response = await apiFetch(macroApi('/' + encodeURIComponent(reference)), {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item.macro),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.ok) throw new Error(result.error || response.status);
-      imported++;
-    }
-    await macroLoad();
-    macroRenderAll();
-    macroStatus(t('Imported {0} macros', imported));
   } catch (error) {
     macroStatus(t('Could not import macros') + ': ' + error.message, true);
   } finally {

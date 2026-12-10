@@ -245,56 +245,22 @@ function showTab(name) {
 
 // ── Settings file ───────────────────────────────────────────────────────────
 // The export is encrypted with a password chosen here; the import needs the same password
-const MIN_BACKUP_PASSWORD = 8;
-
 async function exportSettings() {
   try {
-    let message = t('The file is encrypted with this password. Without it the settings cannot be restored.');
-    let password = null;
-    while (password === null) {
-      const values = await appDialog({
-        title: t('Export settings'), message,
-        fields: [{ label: t('Password'), type: 'password', required: true }],
-        ok: t('Export')
-      });
-      if (!values) return;
-      if (values[0].length < MIN_BACKUP_PASSWORD) message = t('The password needs at least {0} characters', MIN_BACKUP_PASSWORD);
-      else password = values[0];
-    }
-    const r = await apiFetch('/internal/settings/export', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password })
-    });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
-    const url = URL.createObjectURL(await r.blob());
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'plcdock-settings-backup.json';
-    link.click();
-    URL.revokeObjectURL(url);
-    say('s-toast', t('Exported'), 'ok');
+    if (await settingsExportFile()) say('s-toast', t('Exported'), 'ok');
   } catch (e) {
     say('s-toast', e.message, 'err');
   }
 }
 
 async function importSettings(file) {
-  if (!file) return;
   try {
-    let envelope;
-    try { envelope = JSON.parse(await file.text()); } catch (e) { throw new Error(t('This is not an encrypted PlcDock settings file')); }
-    if (!envelope || envelope.format !== 'plcdock-settings') throw new Error(t('This is not an encrypted PlcDock settings file'));
-    const values = await appDialog({
-      title: t('Import settings'),
-      message: t('Replace all settings with the content of "{0}"?', file.name),
-      fields: [{ label: t('Password of the file'), type: 'password', required: true }],
-      ok: t('Replace'), danger: true
-    });
-    if (!values) return;
-    await request('PUT', '/internal/settings/import', { password: values[0], file: envelope });
-    say('s-toast', t('Imported'), 'ok');
-    await load('default');
-    await loadAdmin();
-    await loadSession();
+    if (await settingsImportFile(file)) {
+      say('s-toast', t('Imported'), 'ok');
+      await load('default');
+      await loadAdmin();
+      await loadSession();
+    }
   } catch (e) {
     say('s-toast', e.message, 'err');
   } finally {
