@@ -140,9 +140,11 @@ final class HttpEndpoints {
     @PostMapping(value = "/internal/settings/export", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<?> exportSettings(@RequestBody JsonNode body) {
         try {
+            List<String> sections = new ArrayList<>();
+            body.path("sections").forEach(section -> sections.add(section.asText()));
             return ResponseEntity.ok()
                     .header("Content-Disposition", "attachment; filename=\"plcdock-settings-backup.json\"")
-                    .contentType(MediaType.APPLICATION_JSON).body(settings.exportEncrypted(string(body, "password").toCharArray()));
+                    .contentType(MediaType.APPLICATION_JSON).body(settings.exportEncrypted(string(body, "password").toCharArray(), sections));
         } catch (IOException failure) {
             return error(500, failure.getMessage());
         } catch (IllegalArgumentException failure) {
@@ -153,7 +155,9 @@ final class HttpEndpoints {
     @PutMapping(value = "/internal/settings/import", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Map<String, Object>> importSettings(@RequestBody JsonNode body) {
         try {
-            settings.importEncrypted(node(body, "file"), string(body, "password").toCharArray());
+            List<String> only = new ArrayList<>();
+            body.path("sections").forEach(section -> only.add(section.asText()));
+            settings.importEncrypted(node(body, "file"), string(body, "password").toCharArray(), only);
             registry.reload();
             access.reload();
             health.reload();

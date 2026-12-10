@@ -88,19 +88,53 @@ final class SettingsStore {
         write(copy);
     }
 
-    /** The whole file as an encrypted envelope, for the export. */
-    synchronized String exportEncrypted(char[] password) throws IOException {
-        return SettingsBackup.encrypt(mapper, root, password);
+    /** The chosen sections (null or empty: all) as an encrypted envelope, for the export. */
+    synchronized String exportEncrypted(char[] password, java.util.Collection<String> sections) throws IOException {
+        if (sections != null) {
+            for (String section : sections) {
+                if (!SettingsBackup.SECTIONS.contains(section)) {
+                    throw new IllegalArgumentException("Unknown section \"" + section + "\"");
+                }
+            }
+        }
+        boolean all = sections == null || sections.isEmpty();
+        ObjectNode exported = mapper.createObjectNode();
+        for (String section : SettingsBackup.SECTIONS) {
+            if (root.has(section) && (all || sections.contains(section))) {
+                exported.set(section, root.get(section));
+            }
+        }
+        if (exported.isEmpty()) {
+            throw new IllegalArgumentException("There is nothing to export in the chosen areas");
+        }
+        return SettingsBackup.encrypt(mapper, exported, password);
     }
 
-    /** Replaces all settings with the content of an encrypted export; nothing changes when it is not accepted. */
-    synchronized void importEncrypted(JsonNode envelope, char[] password) throws IOException {
-        replace(SettingsBackup.decrypt(mapper, envelope, password));
+    /**
+     * Takes over the sections of an encrypted export; sections the file does not contain stay as they are. With
+     * {@code only}, other sections of the file are ignored.
+     */
+    synchronized void importEncrypted(JsonNode envelope, char[] password, java.util.Collection<String> only) throws IOException {
+        ObjectNode imported = SettingsBackup.decrypt(mapper, envelope, password);
+        if (only != null && !only.isEmpty()) {
+            ObjectNode limited = mapper.createObjectNode();
+            only.forEach(section -> {
+                if (imported.has(section)) {
+                    limited.set(section, imported.get(section));
+                }
+            });
+            if (limited.isEmpty()) {
+                throw new IllegalArgumentException("The file does not contain " + String.join(", ", only));
+            }
+            replace(limited);
+            return;
+        }
+        replace(imported);
     }
 
     synchronized void replace(JsonNode imported) throws IOException {
         SettingsBackup.validate(imported);
-        ObjectNode copy = mapper.createObjectNode();
+        ObjectNode copy = root.deepCopy();
         for (String section : SettingsBackup.SECTIONS) {
             if (imported.has(section)) {
                 copy.set(section, imported.get(section));

@@ -321,12 +321,12 @@
         <div class="path-row" id="settings-path"></div>
         <div class="path-row" id="log-path"></div>
         <div class="actions">
-          <button class="btn" onclick="exportSettings()">Export</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden onchange="importSettings(this.files[0])">
-          <button class="btn" onclick="$('import-file').click()">Import …</button>
+          <button class="btn icon" type="button" data-icon="upload" onclick="$('import-file').click()">Import …</button>
+          <button class="btn icon" type="button" data-icon="download" onclick="exportSettings()">Export</button>
           <span class="toast" id="s-toast"></span>
         </div>
-        <p class="note" data-i18n>The export is encrypted with a password you choose (AES-256-GCM, key from the password with PBKDF2) and carries a checksum. Importing asks for that password, checks the file and its content, and then replaces the current PLCs, the administrator, the API account and the whitelist. A wrong password or a changed file is rejected and nothing changes.</p>
+        <p class="note" data-i18n>The export is encrypted with a password you choose (AES-256-GCM, key from the password with PBKDF2) and carries a checksum. Importing asks for that password, checks the file and its content, and then replaces the areas contained in the file (you choose them on export); everything else stays as it is. A wrong password or a changed file is rejected and nothing changes.</p>
       </section>
     </div>
   </div>

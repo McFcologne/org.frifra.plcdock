@@ -230,6 +230,17 @@ async function loadSession() {
 // One input of a dialog. With `options` ([{value, label}]) it is a drop-down you can search by typing; text that
 // matches no entry is taken as typed, unless `other` is false.
 function dialogField(spec) {
+  if (spec.type === 'checkbox') {
+    const label = document.createElement('label');
+    label.className = 'app-check';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = spec.value !== false;
+    const text = document.createElement('span');
+    text.textContent = spec.label;
+    label.append(box, text);
+    return { label, read: () => box.checked, focus: () => box.focus(), onChange: handler => box.addEventListener('change', handler) };
+  }
   const label = document.createElement('label');
   label.className = 'app-field';
   const text = document.createElement('span');
@@ -484,3 +495,73 @@ function promptDialog(title, fields, { ok = t('OK'), message = '' } = {}) {
     pressed = null;
   }, true);
 })();
+
+// ── Encrypted settings file (settings page and macro editor) ───────────────
+const MIN_BACKUP_PASSWORD = 8;
+// The areas of the export: label and the sections of the settings file they stand for
+const BACKUP_AREAS = [
+  ['PLCs and adapters', ['adapters']],
+  ['Administrator, API access and IP whitelist', ['security']],
+  ['Marker names, devices and actions', ['markers', 'markerDevices', 'markerActions']],
+  ['E60 projects, comments and NET stations', ['e60Comments', 'netStations', 'projectFiles']],
+  ['Macros', ['macros']],
+  ['Monitoring (InfluxDB)', ['influx']],
+  ['Developer mode', ['developer']]
+];
+
+// Asks for a password (and the areas, unless `sections` is given) and downloads the encrypted file.
+// Returns false when the person cancels.
+async function settingsExportFile(sections = null) {
+  let message = t('The file is encrypted with this password. Without it the settings cannot be restored.');
+  let kept = BACKUP_AREAS.map(() => true);
+  let password = null;
+  let chosen = sections;
+  while (password === null) {
+    const values = await appDialog({
+      title: sections ? t('Export macros') : t('Export settings'), message,
+      fields: [{ label: t('Password'), type: 'password', required: true },
+        ...(sections ? [] : BACKUP_AREAS.map(([name], i) => ({ label: t(name), type: 'checkbox', value: kept[i] })))],
+      ok: t('Export')
+    });
+    if (!values) return false;
+    if (!sections) {
+      kept = values.slice(1);
+      chosen = BACKUP_AREAS.flatMap(([, names], i) => values[i + 1] ? names : []);
+    }
+    if (values[0].length < MIN_BACKUP_PASSWORD) message = t('The password needs at least {0} characters', MIN_BACKUP_PASSWORD);
+    else if (!chosen.length) message = t('Choose at least one area');
+    else password = values[0];
+  }
+  const r = await apiFetch('/internal/settings/export', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, sections: chosen })
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+  const url = URL.createObjectURL(await r.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'plcdock-settings-backup.json';
+  link.click();
+  URL.revokeObjectURL(url);
+  return true;
+}
+
+// Asks for the password of the file and imports it; `sections` limits what is taken from the file.
+// Returns false when the person cancels.
+async function settingsImportFile(file, sections = null) {
+  if (!file) return false;
+  let envelope;
+  try { envelope = JSON.parse(await file.text()); } catch (e) { throw new Error(t('This is not an encrypted PlcDock settings file')); }
+  if (!envelope || envelope.format !== 'plcdock-settings') throw new Error(t('This is not an encrypted PlcDock settings file'));
+  const values = await appDialog({
+    title: sections ? t('Import macros') : t('Import settings'),
+    message: sections ? t('Replace the macros with the content of "{0}"?', file.name) : t('Replace the settings contained in "{0}"?', file.name),
+    fields: [{ label: t('Password of the file'), type: 'password', required: true }],
+    ok: t('Replace'), danger: true
+  });
+  if (!values) return false;
+  const r = await apiFetch('/internal/settings/import', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: values[0], file: envelope, sections })
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+  return true;
+}
