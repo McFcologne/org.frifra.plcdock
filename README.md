@@ -34,6 +34,8 @@ controller, the console opens easySoft project files (`.e60`), draws their circu
 state of the contacts and coils of a connected PLC. One server can operate several PLCs side by side, each under its
 own path. It is built with Spring Boot 4 and Java 27 and has no vendor software at runtime.
 
+For the local browser tests, use Java 27 as well: `PATH="$JAVA_HOME/bin:$PATH" npm test` from `e2e/` after setting `JAVA_HOME` to a Java 27 installation.
+
 ### Features
 
 - **Direct serial communication.** No vendor software, no Windows: PlcDock speaks the EASY serial protocol itself, through RFC 2217 (COM Port mode) or a transparent raw TCP socket, with automatic detection of the mode.

@@ -35,6 +35,8 @@ Schaltpläne und kann den Zustand von Kontakten und Spulen einer angeschlossenen
 bedient mehrere SPS nebeneinander, jede unter eigenem Pfad. Gebaut ist es mit Spring Boot 4 und Java 27, zur
 Laufzeit wird keine Hersteller-Software benötigt.
 
+Auch für die lokalen Browser-Tests Java 27 verwenden: Nach dem Setzen von `JAVA_HOME` auf eine Java-27-Installation im Ordner `e2e/` mit `PATH="$JAVA_HOME/bin:$PATH" npm test` starten.
+
 ### Funktionen
 
 - **Direkte serielle Kommunikation.** Keine Hersteller-Software, kein Windows: PlcDock spricht das serielle EASY-Protokoll selbst, über RFC 2217 (COM-Port-Modus) oder einen transparenten Raw-TCP-Socket, mit automatischer Erkennung des Modus.
