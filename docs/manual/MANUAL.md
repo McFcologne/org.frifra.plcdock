@@ -566,7 +566,7 @@ plcdock.adapter-baud-rate=9600
 - All settings live in **one** file, `plcdock-settings.json`: the PLCs, the administrator, the API account, the IP whitelist and the marker names. Passwords are stored only as bcrypt hashes. On **Settings → Settings file** it can be exported and imported again (for example as a backup or for a second machine). The export contains the hashes, so keep the file safe. The files `plcdock-adapters.json` and `plcdock-security.json` of earlier versions are taken over on the first start.
 - **Logging** (Logback, rolling): `<folder>/logs/plcdock.log`, a new file every day and at 10 MB, compressed as `plcdock.YYYY-MM-DD.N.log.gz`, kept for 30 days, at most 500 MB. Adjustable with `plcdock.log.max-file-size`, `plcdock.log.max-history` and `plcdock.log.total-size-cap`. Logged are startup, every command with source address and result, sign-ins and failed attempts, rejected accesses, and changes to PLCs, administrator, API account, whitelist and imports.
 
-Started directly, the application listens on `127.0.0.1:8083` by default (the Docker image sets `SERVER_ADDRESS=0.0.0.0`). Telnet is optional and also binds to loopback; set `plcdock.telnet-port` to a free port to enable it.
+Started directly, the application listens on `127.0.0.1:8083` by default (the Docker image sets `SERVER_ADDRESS=0.0.0.0`). The SSH console is optional and also binds to loopback; see [SSH console](#ssh-console).
 
 The TCP socket stays open after commands for further calls. After 300 seconds without activity PlcDock closes it and reconnects with the next command. `plcdock.idle-timeout-seconds` changes the default; 0 disables automatic closing. The web console still uses `show configuration com_idle_timeout` and `set configuration "com_idle_timeout=300"` for this.
 
@@ -578,14 +578,14 @@ Each entry is a Moeller/Eaton EASY PLC that is addressed serially through an ada
 - The paths without a name (`/easy.cmd`, `/api/v1/...`) belong to the default PLC (`default`). It starts empty and can be filled in on the Settings page, but not deleted. A name is optional for the default PLC: with a name it also answers under `/name/`.
 - `open_comport N baud` has to match the COM number of the PLC. Each adapter IP with socket port may belong to one PLC only.
 - `show connections` and `/api/v1/instances` list all PLCs. `mc_closeall` closes all connections.
-- Names consist of 1 to 32 characters `a-z`, `0-9`, `-` and `_`. Reserved names such as `api` or `css` are not possible. The telnet window (`plcdock.telnet-port`) works with the default PLC; a PLC name in front of the command sends it to that PLC, for example `cellar show server`. A name that is also the first word of a command wins as a PLC name.
+- Names consist of 1 to 32 characters `a-z`, `0-9`, `-` and `_`. Reserved names such as `api` or `css` are not possible. The SSH console takes a PLC name in front of a command (`cellar show server`); a name that is also the first word of a command wins as a PLC name.
 
 ### Administrator and API access
 
 An administrator can be created on the **Settings** page (tab **Access**, Spring Security). Without an administrator, the setup is reachable on `127.0.0.1` only and the API is open. With an administrator:
 
 - The setup (`/internal/**`) requires a sign-in by form (`/login.html`). The session uses an `HttpOnly` cookie with `SameSite=Strict`; writing requests need the CSRF token (cookie `XSRF-TOKEN`, header `X-XSRF-TOKEN`).
-- **Basic Auth for the API** can be enabled (`easy.cmd`, `/api/v1/...`, also under the PLC paths). Separate API credentials apply (Settings → Access), otherwise the administrator's. Requests with `Authorization: Basic` need no CSRF token. The telnet window is not affected.
+- **Basic Auth for the API** can be enabled (`easy.cmd`, `/api/v1/...`, also under the PLC paths). Separate API credentials apply (Settings → Access), otherwise the administrator's. Requests with `Authorization: Basic` need no CSRF token. The SSH console always asks for a login, see [SSH console](#ssh-console).
 - The password is stored as a bcrypt hash in the `security` section of the settings file. If it is lost, stop the server and remove that section from `plcdock-settings.json`.
 - Failed sign-ins are delayed by 0.4 seconds.
 
@@ -596,6 +596,18 @@ Further protection (Settings):
 - **IP whitelist for the API**: allowed single addresses, CIDR ranges (`192.168.1.0/24`) or from-to ranges (`192.168.1.10-192.168.1.20`). Empty = all. Calls from the console of a signed-in administrator are exempt. An `X-Forwarded-For` header is checked as well: behind a reverse proxy its address has to be listed too, and all addresses in the header must be allowed.
 - With an administrator, all pages except the sign-in need a login.
 - The console history is kept on the server and survives reloads.
+
+### SSH console
+
+The same commands as in the web console, in a terminal, for all PLCs. It replaces the Telnet window of earlier versions (`plcdock.telnet-port` no longer exists) and is off by default.
+
+- **Switching it on.** `plcdock.ssh-port` (environment `PLCDOCK_SSH_PORT`) sets the port, for example `2222`. `plcdock.ssh-address` (`PLCDOCK_SSH_ADDRESS`) sets the address it listens on; the default `127.0.0.1` reaches this computer only. In Docker the container listens on all addresses; publish the port in `compose.yaml` (the line is prepared there) and limit it with `PLCDOCK_PUBLISH_ADDRESS`.
+- **Login.** The user name and password of the API access: the administrator or the separate API account (Settings → Access). The IP whitelist applies. A login is always required, also while Basic Auth for the API is off; as long as no account exists, nobody can log in. After 5 failed logins from one address, further logins from it are refused for 10 minutes. At most 8 sessions are open at the same time, an idle session ends after 10 minutes. There is no login by public key.
+- **Shell.** `ssh -p 2222 admin@host` opens a command line. The prompt names the PLC (`cellar> `), `help` lists the commands. `use cellar` selects a PLC for the following commands, `use default` goes back, `use` alone lists them. A PLC name in front of a command sends only that one command there: `cellar show server`. `exit`, `quit` or Ctrl-D leave. The line can be edited with Backspace, Ctrl-U (clear line) and Ctrl-C (drop line); the arrow keys up and down walk through the earlier lines of the session.
+- **A single command.** `ssh -p 2222 admin@host cellar show server` prints the result and ends. The exit status is 1 when the result starts with `ERROR`, so scripts can check it.
+- **Host key.** It is created at the first start as `plcdock-ssh-hostkey` in the data folder (an EC key, P-256) and kept. Keep the file private and with the data folder; with a new key, SSH clients warn about a changed host. It is not part of the settings export.
+- **Not available.** Port forwarding, agent forwarding and file transfer (SFTP).
+- **Log and history.** Every command appears in the live log and the log file with the source `address (ssh account)`, for example `192.168.1.20 (ssh admin)`.
 
 ### Connection and read check
 

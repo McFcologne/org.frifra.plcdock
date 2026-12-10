@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Telnet window: a PLC name in front of the command sends it to that PLC (`cellar show server`); without a name the default PLC answers as before.
+- SSH console replaces the Telnet window (`plcdock.telnet-port` no longer exists): `plcdock.ssh-port` turns it on, the login is that of the API access (administrator or API account, IP whitelist applies), and `ssh host` opens a command line for all PLCs. `use <plc>` or a PLC name in front of a command picks the PLC, and `ssh host cellar show server` runs a single command. See the manual, section SSH console.
 
 ## 0.6.0
 
