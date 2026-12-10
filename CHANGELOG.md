@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Telnet window: a PLC name in front of the command sends it to that PLC (`cellar show server`); without a name the default PLC answers as before.
+
 ## 0.6.0
 
 - Macros: a macro is a stored list of steps per PLC, called with one command: `run_macro <id>` (also `list_macros`), or by REST (`/api/v1/macros`, `POST /api/v1/macros/<id>/run`); the ID is made from the name (`Gästezimmer an` becomes `gaestezimmer-an`), stays when the macro is renamed and can be changed. A step is a guard (`if`), writes (`then`: set a value or pulse), a wait or a check. A guard that does not hold ends the macro without a change, for example "switch the light on only if it is off"; a check that does not hold reports an error, for example when the output did not change. A value that cannot be read stops the macro before anything is written, and `dry` only reads and reports. Macros are kept in the settings file (section `macros`) and are part of the export. The fourth tab *Macros* edits them: steps as blocks, operands picked by their saved names, a test run that only reads, and the command and curl call of each macro.

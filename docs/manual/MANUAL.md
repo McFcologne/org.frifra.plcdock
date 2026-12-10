@@ -578,7 +578,7 @@ Each entry is a Moeller/Eaton EASY PLC that is addressed serially through an ada
 - The paths without a name (`/easy.cmd`, `/api/v1/...`) belong to the default PLC (`default`). It starts empty and can be filled in on the Settings page, but not deleted. A name is optional for the default PLC: with a name it also answers under `/name/`.
 - `open_comport N baud` has to match the COM number of the PLC. Each adapter IP with socket port may belong to one PLC only.
 - `show connections` and `/api/v1/instances` list all PLCs. `mc_closeall` closes all connections.
-- Names consist of 1 to 32 characters `a-z`, `0-9`, `-` and `_`. Reserved names such as `api` or `css` are not possible. The telnet window (`plcdock.telnet-port`) works with the default PLC.
+- Names consist of 1 to 32 characters `a-z`, `0-9`, `-` and `_`. Reserved names such as `api` or `css` are not possible. The telnet window (`plcdock.telnet-port`) works with the default PLC; a PLC name in front of the command sends it to that PLC, for example `cellar show server`. A name that is also the first word of a command wins as a PLC name.
 
 ### Administrator and API access
 

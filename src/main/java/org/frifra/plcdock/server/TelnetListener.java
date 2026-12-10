@@ -76,7 +76,15 @@ final class TelnetListener {
                     return;
                 }
                 if (!command.isEmpty()) {
-                    output.write(commands.execute(registry.find(AdapterRegistry.DEFAULT), command) + "\r\n");
+                    // "cellar show server": a first word that names a PLC sends the rest of the line to that PLC
+                    AdapterSession target = registry.find(AdapterRegistry.DEFAULT);
+                    String[] parts = command.split("\\s+", 2);
+                    AdapterSession named = parts.length == 2 ? registry.find(parts[0]) : null;
+                    if (named != null) {
+                        target = named;
+                        command = parts[1];
+                    }
+                    output.write(commands.execute(target, command) + "\r\n");
                 }
                 output.write("> ");
                 output.flush();
