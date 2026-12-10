@@ -48,6 +48,19 @@ class BuildHeaderFilterTest {
     }
 
     @Test
+    void theHeaderSurvivesAnAnswerThatRefusesTheCaller() throws Exception {
+        BuildHeaderFilter filter = filter(null);
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/internal/state");
+        request.setRequestURI("/internal/state");
+        filter.doFilter(request, refused, (req, res) -> ((jakarta.servlet.http.HttpServletResponse) res).sendError(401));
+        assertEquals(401, refused.getStatus());
+        assertEquals("development", refused.getHeader(BuildHeaderFilter.HEADER));
+        assertEquals(org.springframework.core.Ordered.HIGHEST_PRECEDENCE,
+                BuildHeaderFilter.class.getAnnotation(org.springframework.core.annotation.Order.class).value());
+    }
+
+    @Test
     void developmentBuildsShareOneName() throws Exception {
         assertEquals("development", run(filter(null), "/internal/state").getHeader(BuildHeaderFilter.HEADER));
     }

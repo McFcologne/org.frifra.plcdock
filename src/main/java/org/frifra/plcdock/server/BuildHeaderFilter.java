@@ -16,7 +16,8 @@ import java.io.IOException;
 /**
  * Names the build on every answer of the internal API ({@code X-PlcDock-Build}, the same version the status
  * already shows plus the build time). A page that stays open while the container is replaced sees the value change
- * and reloads itself. It runs before the security filters, so it is also on an answer that refuses the caller.
+ * and reloads itself. The header is set before the chain runs and the filter has the highest order, so it is also on
+ * an answer that the security filters refuse. The build time is public anyway: the version is shown to everybody.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
