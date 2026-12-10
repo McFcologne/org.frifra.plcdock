@@ -129,7 +129,7 @@ final class CommandProcessor {
             }
             case "identify" -> OK + "EASY device " + adapter.identify();
             case "list_macros" -> OK + String.join("\r\n",
-                    macroStore.list(adapter.name()).stream().map(macro -> macro.path("name").asText()).toList());
+                    macroStore.list(adapter.name()).stream().map(macro -> macro.path("id").asText() + " (" + macro.path("name").asText() + ")").toList());
             case "run_macro" -> {
                 require(args, 1);
                 boolean dry = args.size() > 1 && args.getLast().equalsIgnoreCase("dry");
@@ -341,9 +341,12 @@ final class CommandProcessor {
             MacroRunner.Plc plc = new MacroRunner.Plc() {
                 @Override
                 public int read(int net, int object, int index) throws IOException {
-                    int value = adapter.readObjectValue(net, object, index);
-                    health.observed(adapter, net, object, index, value);
-                    return value;
+                    // The same read as read_operand: the value of one operand (a bit of an input, output or marker image),
+                    // not the raw image that read_object_value returns for these objects.
+                    return (int) scanObject(adapter, net, object).stream()
+                            .filter(operand -> operand.index() == index).findFirst()
+                            .orElseThrow(() -> new IllegalArgumentException("Operand index is not available: " + index))
+                            .value();
                 }
 
                 @Override

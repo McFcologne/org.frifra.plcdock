@@ -20,6 +20,7 @@
       <button type="button" class="tab active" id="mode-console" data-icon="terminal" aria-pressed="true" onclick="setMode('console')">Console</button>
       <button type="button" class="tab" id="mode-explorer" data-icon="grid" data-plc-types="easy-serial" aria-pressed="false" onclick="setMode('explorer')">PLC Explorer</button>
       <button type="button" class="tab" id="mode-editor" data-icon="edit" data-plc-types="easy-serial" aria-pressed="false" onclick="setMode('editor')">E60 Editor</button>
+      <button type="button" class="tab" id="mode-macros" data-icon="activity" data-plc-types="easy-serial" aria-pressed="false" onclick="setMode('macros')">Macros</button>
     </nav>
 
     <div id="workspace">
@@ -114,6 +115,38 @@
             </main>
           </div>
           <div class="ed-bottom"><span id="ed-file-name">No project loaded</span><span class="spacer"></span><span id="ed-status">Open a project to start</span></div>
+        </section>
+        <section id="macro-panel" hidden aria-label="Macros">
+          <div class="ed-toolbar">
+            <button class="btn" type="button" onclick="macroNew()">New macro</button>
+            <span class="spacer"></span>
+            <span id="mc-status" class="mc-status" role="status"></span>
+          </div>
+          <div class="mc-body">
+            <ul id="mc-list" class="mc-list"></ul>
+            <div class="mc-main">
+              <p id="mc-empty" class="mc-hint">Pick a macro or create a new one. A macro is a stored list of steps for this PLC: check a condition, switch something, wait, check the result.</p>
+              <div id="mc-editor" hidden>
+                <div class="mc-title">
+                  <input type="text" id="mc-name" maxlength="80" placeholder="Name of the macro" aria-label="Name of the macro">
+                  <span id="mc-dirty" class="mc-dirty" hidden>unsaved</span>
+                  <span class="spacer"></span>
+                  <button class="btn primary" type="button" id="mc-save" onclick="macroSave()">Save</button>
+                  <button class="btn" type="button" id="mc-test" onclick="macroExecute(true)" title="Reads only and reports what would happen">Test run</button>
+                  <button class="btn" type="button" id="mc-exec" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC">Run</button>
+                  <button class="btn" type="button" id="mc-copy" onclick="macroDuplicate()" title="Copy this macro under a new name">Duplicate</button>
+                  <button class="btn danger" type="button" id="mc-delete" onclick="macroDelete()">Delete</button>
+                </div>
+                <label class="mc-idrow"><span>ID</span><input type="text" id="mc-id" maxlength="60" spellcheck="false" title="The ID calls the macro (command, REST). It stays when the macro is renamed."></label>
+                <div id="mc-steps"></div>
+                <div id="mc-add" class="mc-add"></div>
+                <div id="mc-run" class="mc-run" hidden></div>
+                <div id="mc-call" class="mc-call"></div>
+              </div>
+            </div>
+          </div>
+          <datalist id="mc-names"></datalist>
+          <datalist id="mc-names-w"></datalist>
         </section>
         <div id="explorer-panel" hidden>
           <div class="plan-bar">
@@ -294,5 +327,6 @@
   </div>
   <script src="js/lcdfont.js"></script>
   <script src="js/console.js"></script>
+  <script src="js/macros.js"></script>
 </body>
 </html>

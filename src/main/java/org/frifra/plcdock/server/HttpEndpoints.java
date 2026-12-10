@@ -541,7 +541,7 @@ final class HttpEndpoints {
             return okResult(Map.of("macros", macroStore.list(plc)));
         }
         if (path.size() == 2) {
-            String reference = path.get(1);
+            String reference = decoded(path.get(1));
             JsonNode existing = macroStore.find(plc, reference);
             try {
                 switch (method) {
@@ -552,7 +552,7 @@ final class HttpEndpoints {
                         if (body == null) {
                             return error(400, "A macro is required");
                         }
-                        return okResult(macroStore.save(plc, existing == null ? null : existing.path("name").asText(), body));
+                        return okResult(macroStore.save(plc, existing == null ? null : existing.path("id").asText(), body));
                     }
                     case "DELETE" -> {
                         return macroStore.delete(plc, reference) ? okResult(Map.of("deleted", reference))
@@ -567,14 +567,15 @@ final class HttpEndpoints {
             }
         }
         if (path.size() == 3 && path.get(2).equals("run") && method.equals("POST")) {
-            if (macroStore.find(plc, path.get(1)) == null) {
-                return error(404, "Unknown macro: " + path.get(1));
+            String reference = decoded(path.get(1));
+            if (macroStore.find(plc, reference) == null) {
+                return error(404, "Unknown macro: " + reference);
             }
             boolean dry = dryParameter || node(body, "dry").asBoolean(false);
-            MacroRunner.Result run = commands.runMacroLogged(adapter, path.get(1), dry);
+            MacroRunner.Result run = commands.runMacroLogged(adapter, reference, dry);
             polls.invalidate(adapter);
             Map<String, Object> result = new LinkedHashMap<>();
-            result.put("macro", path.get(1));
+            result.put("macro", reference);
             result.put("status", run.status());
             result.put("message", run.message());
             result.put("dry", dry);
@@ -589,6 +590,15 @@ final class HttpEndpoints {
             return okResult(result);
         }
         return error(404, "Not found");
+    }
+
+    /** A path part as the caller meant it: the server hands it over undecoded, and macro names can have spaces and umlauts. */
+    private static String decoded(String part) {
+        try {
+            return org.springframework.web.util.UriUtils.decode(part, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            return part;
+        }
     }
 
     private ResponseEntity<Map<String, Object>> system(AdapterSession adapter, String method, List<String> path) {

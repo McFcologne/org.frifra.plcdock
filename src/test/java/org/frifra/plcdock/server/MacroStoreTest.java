@@ -38,6 +38,39 @@ class MacroStoreTest {
     }
 
     @Test
+    void theIdIsAsciiKeepsWhenRenamedAndCanBeChanged(@TempDir Path directory) throws Exception {
+        var macros = store(directory);
+        assertEquals("gaestezimmer-an", macros.save("default", null, macro("Gästezimmer an")).path("id").asText());
+        // renamed: the ID stays and the old name no longer finds it
+        var renamed = macros.save("default", "gaestezimmer-an", macro("Gästezimmer ein"));
+        assertEquals("gaestezimmer-an", renamed.path("id").asText());
+        assertNotNull(macros.find("default", "gaestezimmer-an"));
+        assertNotNull(macros.find("default", "Gästezimmer ein"));
+        assertNull(macros.find("default", "Gästezimmer an"));
+        // changed on purpose
+        var changed = macros.save("default", "gaestezimmer-an", MAPPER.readTree("""
+                {"id":"gast","name":"Gästezimmer ein","steps":[{"type":"wait","ms":1}]}"""));
+        assertEquals("gast", changed.path("id").asText());
+        assertNull(macros.find("default", "gaestezimmer-an"));
+        assertNotNull(macros.find("default", "gast"));
+        assertThrows(IllegalArgumentException.class, () -> macros.save("default", null, MAPPER.readTree("""
+                {"id":"gast","name":"Other","steps":[{"type":"wait","ms":1}]}""")));
+        assertThrows(IllegalArgumentException.class, () -> MacroStore.validate(MAPPER.readTree("""
+                {"id":"Gäste Zimmer","name":"x","steps":[{"type":"wait","ms":1}]}""")));
+    }
+
+    @Test
+    void aMacroSavedWithoutAnIdGetsOneFromItsName(@TempDir Path directory) throws Exception {
+        var settings = new SettingsStore(MAPPER, directory.toString());
+        settings.put(MacroStore.SECTION, MAPPER.readTree("""
+                {"default":[{"name":"Flurlicht Aus","steps":[{"type":"wait","ms":1}]},{"name":"Flurlicht-aus","steps":[{"type":"wait","ms":1}]}]}"""));
+        var macros = new MacroStore(settings, MAPPER);
+        assertEquals("flurlicht-aus", macros.list("default").get(0).path("id").asText());
+        assertEquals("flurlicht-aus-2", macros.list("default").get(1).path("id").asText());
+        assertEquals("Flurlicht Aus", macros.find("default", "flurlicht-aus").path("name").asText());
+    }
+
+    @Test
     void renamingReplacesAndADuplicateNameIsRefused(@TempDir Path directory) throws Exception {
         var macros = store(directory);
         macros.save("default", null, macro("Light on"));

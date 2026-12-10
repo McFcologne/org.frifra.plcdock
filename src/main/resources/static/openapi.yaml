@@ -186,6 +186,7 @@ components:
       type: object
       required: [name, steps]
       properties:
+        id: { type: string, example: gaestezimmer-an, description: "Lower case letters a-z, digits and single hyphens, up to 60. Optional when saving." }
         name: { type: string, example: Gästezimmer an }
         steps:
           type: array
@@ -973,7 +974,7 @@ paths:
       - name: name
         in: path
         required: true
-        description: Name of the macro, or its URL name (lower case, hyphens instead of other characters)
+        description: ID of the macro (ASCII, made from the name when it is first saved and kept when the macro is renamed). The name is accepted too, URL-encoded.
         schema: { type: string, example: gaestezimmer-an }
     get:
       summary: Read a macro
@@ -984,7 +985,7 @@ paths:
         "404": { description: Unknown macro }
     put:
       summary: Save a macro
-      description: Creates the macro, or replaces the one of this name; the name in the body may be a new one (rename).
+      description: Creates the macro, or replaces the one of this ID. The name in the body may be a new one (rename, the ID stays). An `id` in the body that differs from the path changes the ID. Without an `id` a new macro gets one from its name (`Gästezimmer an` becomes `gaestezimmer-an`).
       operationId: saveMacro
       tags: [Macros]
       requestBody:

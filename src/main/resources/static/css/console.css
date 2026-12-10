@@ -164,6 +164,8 @@
 #console-panel.explorer #output { display: none; }
 #editor-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
 #editor-panel[hidden] { display: none; }
+#macro-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+#macro-panel[hidden] { display: none; }
 #console-panel.editor #output, #console-panel.editor #input-bar { display: none; }
 .ed-experimental { display: flex; align-items: center; gap: .6rem; padding: .35rem .7rem; background: color-mix(in srgb, #e0a000 18%, var(--surface)); border-bottom: 1px solid #e0a000; font-size: .78rem; }
 .ed-experimental b { padding: .05rem .4rem; border-radius: 999px; background: #e0a000; color: #1d1600; font-size: .66rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
@@ -449,3 +451,45 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, .16); transition: transform .08s, box-shadow .08s; }
 #tip .tip-curl:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 3px 6px rgba(0, 0, 0, .18); }
 #tip .tip-curl:active { transform: translateY(0); box-shadow: 0 0 1px rgba(0, 0, 0, .2); }
+
+/* Macro editor */
+.mc-status { font-size: .8rem; color: var(--dim); }
+.mc-status.err { color: var(--err); }
+.mc-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+.mc-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface2); }
+.mc-list li { padding: .5rem .8rem; cursor: pointer; border-left: 3px solid transparent; }
+.mc-list li:hover { background: var(--surface); }
+.mc-list li.active { border-left-color: var(--accent); background: var(--surface); font-weight: 600; }
+.mc-list li.empty { color: var(--dim); cursor: default; }
+.mc-main { overflow-y: auto; padding: .8rem 1rem; }
+.mc-hint { color: var(--dim); }
+.mc-title { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.mc-title #mc-name { flex: 1; min-width: 12rem; max-width: 28rem; font-weight: 600; }
+.mc-dirty { font-size: .75rem; color: var(--warn); }
+.mc-step { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: .5rem .7rem; margin-bottom: .6rem; background: var(--surface); }
+.mc-step.mc-then { border-left-color: var(--accent-dark); }
+.mc-step.mc-wait { border-left-color: var(--dim); }
+.mc-step-head { display: flex; align-items: center; gap: .3rem; margin-bottom: .4rem; }
+.mc-rows { display: flex; flex-direction: column; gap: .35rem; align-items: flex-start; }
+.mc-row, .mc-operand { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+#macro-panel select, #macro-panel input[type=text], #macro-panel input[type=number] { width: auto; }
+#macro-panel .mc-num { width: 5.5rem; }
+#macro-panel .mc-search { width: 12rem; }
+#macro-panel .mc-title #mc-name { flex: 1; width: auto; }
+#macro-panel .mc-field input { width: 100%; }
+.mc-label { color: var(--dim); font-size: .8rem; }
+.mc-field { display: flex; flex-direction: column; gap: .15rem; margin-top: .4rem; font-size: .8rem; color: var(--dim); }
+.mc-field { max-width: 32rem; }
+.mc-field input { color: var(--text); }
+.mc-small { padding: .15rem .5rem; min-width: 0; }
+.mc-add { display: flex; gap: .4rem; flex-wrap: wrap; margin: .4rem 0 1rem; }
+.mc-run { border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .7rem; margin-bottom: .8rem; font-family: var(--mono, monospace); font-size: .8rem; }
+.mc-run-head { font-weight: 700; margin-bottom: .3rem; }
+.mc-run-head.failed { color: var(--err); }
+.mc-run-head.skipped { color: var(--warn); }
+.mc-call { font-size: .78rem; color: var(--dim); }
+.mc-call div { display: flex; gap: .6rem; margin-top: .2rem; }
+.mc-call span { width: 5rem; flex: none; }
+.mc-call code { user-select: all; overflow-wrap: anywhere; color: var(--text); }
+.mc-idrow { display: flex; align-items: center; gap: .5rem; margin: -.4rem 0 .8rem; font-size: .8rem; color: var(--dim); }
+#macro-panel .mc-idrow input { width: 16rem; font-family: var(--mono, monospace); }

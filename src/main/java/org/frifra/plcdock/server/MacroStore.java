@@ -7,15 +7,18 @@ import tools.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The macros of every PLC, in the section {@code macros} of the settings file: a list per PLC name. A macro has a name
- * and steps; see {@link MacroRunner} for what a step does. The URL name of a macro (its slug) is the name in lower case
- * with every run of other characters replaced by a hyphen.
+ * and steps; see {@link MacroRunner} for what a step does. A macro is called by its ID: ASCII letters, digits and hyphens,
+ * made from the name when the macro is first saved ({@code Gästezimmer an} becomes {@code gaestezimmer-an}). The ID stays
+ * when the macro is renamed and can be changed on purpose. The name (or its slug) is still accepted when calling.
  */
 @Service
 final class MacroStore {
@@ -30,44 +33,87 @@ final class MacroStore {
         this.mapper = mapper;
     }
 
+    private static final Pattern ID = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
+
+    /** The ID a name leads to: lower case ASCII, umlauts spelled out, every run of other characters one hyphen. */
     static String slug(String name) {
-        return name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "-").replaceAll("^-+|-+$", "");
+        String text = name.toLowerCase(Locale.ROOT).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss");
+        text = Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return text.replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
     }
 
+    /** The macros of a PLC, each with its ID; a macro saved without one gets the ID of its name here (kept when saved). */
     synchronized List<JsonNode> list(String plc) {
         List<JsonNode> result = new ArrayList<>();
         JsonNode section = store.section(SECTION);
-        if (section != null && section.path(plc).isArray()) {
-            section.get(plc).forEach(result::add);
+        if (section == null || !section.path(plc).isArray()) {
+            return result;
         }
+        Set<String> used = new java.util.HashSet<>();
+        section.get(plc).forEach(macro -> {
+            if (!macro.path("id").asText("").isEmpty()) {
+                used.add(macro.path("id").asText());
+            }
+        });
+        section.get(plc).forEach(macro -> {
+            if (macro.path("id").asText("").isEmpty() && macro instanceof ObjectNode object) {
+                String id = freeId(slug(macro.path("name").asText()), used);
+                used.add(id);
+                macro = withId(object, id);
+            }
+            result.add(macro);
+        });
         return result;
     }
 
-    /** By name (any case) or by slug; null when there is none. */
+    /** By ID, else by name (any case), else by the ID the name leads to; null when there is none. */
     synchronized JsonNode find(String plc, String reference) {
-        String slug = slug(reference);
-        for (JsonNode macro : list(plc)) {
+        String wanted = reference.strip();
+        List<JsonNode> macros = list(plc);
+        for (JsonNode macro : macros) {
+            if (macro.path("id").asText().equalsIgnoreCase(wanted)) {
+                return macro;
+            }
+        }
+        String slug = slug(wanted);
+        for (JsonNode macro : macros) {
             String name = macro.path("name").asText();
-            if (name.equalsIgnoreCase(reference.strip()) || slug(name).equals(slug)) {
+            if (name.equalsIgnoreCase(wanted) || (!slug.isEmpty() && slug(name).equals(slug))) {
                 return macro;
             }
         }
         return null;
     }
 
-    /** Saves a macro; {@code replacing} names the macro it replaces (a rename), or is null for the macro of the same name. */
+    /**
+     * Saves a macro; {@code replacing} is the reference of the macro it replaces (a rename or a new ID), or null for a new
+     * one. The ID is the one given, else that of the replaced macro, else made from the name.
+     */
     synchronized JsonNode save(String plc, String replacing, JsonNode macro) throws IOException {
         validate(macro);
-        String slug = slug(macro.path("name").asText());
-        String replaced = replacing == null ? slug : slug(replacing);
+        JsonNode target = replacing == null ? null : find(plc, replacing);
         List<JsonNode> macros = new ArrayList<>(list(plc));
-        macros.removeIf(existing -> slug(existing.path("name").asText()).equals(replaced));
-        if (macros.stream().anyMatch(existing -> slug(existing.path("name").asText()).equals(slug))) {
+        if (target != null) {
+            String targetId = target.path("id").asText();
+            macros.removeIf(existing -> existing.path("id").asText().equals(targetId));
+        }
+        String slug = slug(macro.path("name").asText());
+        if (macros.stream().anyMatch(existing -> slug(existing.path("name").asText()).equals(slug)
+                || existing.path("name").asText().equalsIgnoreCase(macro.path("name").asText().strip()))) {
             throw new IllegalArgumentException("A macro with this name exists");
         }
-        macros.add(macro);
+        Set<String> used = new java.util.HashSet<>();
+        macros.forEach(existing -> used.add(existing.path("id").asText()));
+        String id = macro.path("id").asText("").strip();
+        if (id.isEmpty()) {
+            id = target != null ? target.path("id").asText() : freeId(slug, used);
+        } else if (used.contains(id)) {
+            throw new IllegalArgumentException("A macro with this ID exists");
+        }
+        ObjectNode saved = withId((ObjectNode) macro, id);
+        macros.add(saved);
         write(plc, macros);
-        return macro;
+        return saved;
     }
 
     synchronized boolean delete(String plc, String reference) throws IOException {
@@ -76,9 +122,29 @@ final class MacroStore {
             return false;
         }
         List<JsonNode> macros = new ArrayList<>(list(plc));
-        macros.removeIf(existing -> existing.path("name").asText().equals(macro.path("name").asText()));
+        macros.removeIf(existing -> existing.path("id").asText().equals(macro.path("id").asText()));
         write(plc, macros);
         return true;
+    }
+
+    private ObjectNode withId(ObjectNode macro, String id) {
+        ObjectNode copy = mapper.createObjectNode();
+        copy.put("id", id);
+        macro.properties().forEach(entry -> {
+            if (!entry.getKey().equals("id")) {
+                copy.set(entry.getKey(), entry.getValue());
+            }
+        });
+        return copy;
+    }
+
+    private static String freeId(String base, Set<String> used) {
+        String stem = base.isEmpty() ? "macro" : (base.length() > 60 ? base.substring(0, 60) : base);
+        String id = stem;
+        for (int n = 2; used.contains(id); n++) {
+            id = stem + "-" + n;
+        }
+        return id;
     }
 
     private void write(String plc, List<JsonNode> macros) throws IOException {
@@ -100,8 +166,12 @@ final class MacroStore {
             throw new IllegalArgumentException("A macro must be a JSON object");
         }
         String name = macro.path("name").asText("").strip();
-        if (name.isEmpty() || name.length() > 80 || slug(name).isEmpty()) {
+        if (name.isEmpty() || name.length() > 80) {
             throw new IllegalArgumentException("A macro needs a name of up to 80 characters");
+        }
+        String id = macro.path("id").asText("").strip();
+        if (!id.isEmpty() && (id.length() > 60 || !ID.matcher(id).matches())) {
+            throw new IllegalArgumentException("The ID may only have lower case letters a-z, digits and single hyphens (up to 60)");
         }
         JsonNode steps = macro.path("steps");
         if (!steps.isArray() || steps.isEmpty() || steps.size() > 50) {

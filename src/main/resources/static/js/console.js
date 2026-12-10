@@ -80,6 +80,12 @@ function commandInfo(cmd, folder) {
     ['plc', t('PLC'), folderLabel({ folder })],
   ].filter(Boolean);
   if (!m) {
+    // a macro is shown by its name, which the macro list of that PLC knows
+    const run = /^\s*run_macro\s+(.+?)(\s+dry)?\s*$/i.exec(cmd);
+    if (run) {
+      const names = (window.macroNameCache || {})[folder || ''] || {};
+      return { title: t('Macro') + ' ' + (names[run[1].toLowerCase()] || run[1]), action: run[2] ? t('Test run') : '', rows: rows('') };
+    }
     const verb = /^\s*(\S+(?:\s+(?:connections|server))?)\s*(\d*)/i.exec(cmd);
     const known = verb && VERB_TEXTS[verb[1].toLowerCase()];
     return { title: known ? t(known.text) : cmd, action: '', rows: rows(known && known.net && verb[2] ? verb[2] : '') };
@@ -216,6 +222,7 @@ document.addEventListener('mousedown', event => { if (!event.target.closest || !
 
 async function refreshMarkerCache(folder) {
   folder = folder || '';
+  if (typeof macroCacheRefresh === 'function') macroCacheRefresh(folder);
   try {
     const r = await apiFetch(cfg.url + '/internal/markers/names?folder=' + encodeURIComponent(folder),
       { signal: AbortSignal.timeout(6000) });
@@ -291,6 +298,7 @@ function selectFolder(folder, showServer = true) {
   rememberChoice('folder', folder);
   showTarget();
   appendLine('sys', t('Target') + ': ' + base());
+  macrosPlcChanged();
   if (!document.getElementById('explorer-panel').hidden) {
     document.getElementById('plan-rungs').replaceChildren();
     loadMarkerNames();
@@ -338,29 +346,34 @@ async function loadAdapters() {
 function setMode(mode) {
   const explorer = mode === 'explorer';
   const editor = mode === 'editor';
+  const macros = mode === 'macros';
   document.getElementById('explorer-panel').hidden = !explorer;
   document.getElementById('editor-panel').hidden = !editor;
+  document.getElementById('macro-panel').hidden = !macros;
   document.getElementById('console-panel').classList.toggle('explorer', explorer);
-  document.getElementById('console-panel').classList.toggle('editor', editor);
-  document.getElementById('workspace').classList.toggle('editor', editor);
+  document.getElementById('console-panel').classList.toggle('editor', editor || macros);
+  document.getElementById('workspace').classList.toggle('editor', editor || macros);
   document.getElementById('mode-console').classList.toggle('active', mode === 'console');
   document.getElementById('mode-explorer').classList.toggle('active', explorer);
   document.getElementById('mode-editor').classList.toggle('active', editor);
+  document.getElementById('mode-macros').classList.toggle('active', macros);
   document.getElementById('mode-console').setAttribute('aria-pressed', String(mode === 'console'));
   document.getElementById('mode-explorer').setAttribute('aria-pressed', String(explorer));
   document.getElementById('mode-editor').setAttribute('aria-pressed', String(editor));
+  document.getElementById('mode-macros').setAttribute('aria-pressed', String(macros));
   rememberChoice('mode', mode);
   applySides();
   if (explorer) { loadMarkerNames(); resumeLive(); if (!document.getElementById('display-view').hidden) startDisplayPage(); }
   else stopDisplay();
   if (editor) editorRender();
+  if (macros) macrosRender();
   const output = document.getElementById('output');
   output.scrollTop = output.scrollHeight;
 }
 
 window.addEventListener('DOMContentLoaded', () => {
   const mode = rememberedChoice('mode');
-  if (mode === 'explorer' || mode === 'editor') setMode(mode);
+  if (mode === 'explorer' || mode === 'editor' || mode === 'macros') setMode(mode);
   const view = rememberedChoice('explorer-view');
   if (view === 'plan') setExplorerView('plan');
   // the display view reads the PLC, so it is only reopened where the explorer itself is open
@@ -632,18 +645,21 @@ async function sendCmd() {
   else runCmd(cmd);
 }
 
+// Puts a command at the top of the history (also called for what runs outside the console, like a macro of the editor).
+function addToHistory(cmd, folder = cfg.folder) {
+  cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder);
+  cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString() });
+  if (cmdHistory.length > 80) cmdHistory.pop();
+  renderHistory();
+  apiFetch(cfg.url + '/internal/history', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: cmd, folder }),
+  }).catch(() => { /* history is a convenience only */ });
+}
+
 async function runCmd(cmd, recordHistory = true, fromSidebar = false, folder = cfg.folder) {
   if (!cmd) return;
-  if (recordHistory) {
-    cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder);
-    cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString() });
-    if (cmdHistory.length > 80) cmdHistory.pop();
-    renderHistory();
-    apiFetch(cfg.url + '/internal/history', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ command: cmd, folder }),
-    }).catch(() => { /* history is a convenience only */ });
-  }
+  if (recordHistory) addToHistory(cmd, folder);
   cmdCount++;
   document.getElementById('sb-count').textContent = cmdCount;
 
@@ -798,7 +814,7 @@ function restCall(cmd) {
   if (v === 'list_macros') return ['GET', '/api/v1/macros'];
   if (v === 'run_macro' && a.length) {
     const dry = a.length > 1 && a[a.length - 1].toLowerCase() === 'dry';
-    const name = (dry ? a.slice(0, -1) : a).join(' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+    const name = (dry ? a.slice(0, -1) : a).join(' ');
     return ['POST', '/api/v1/macros/' + encodeURIComponent(name) + '/run' + (dry ? '?dry=true' : '')];
   }
   if (v === 'get_userwaitingtime') return ['GET', '/api/v1/connection/waitingtime'];
