@@ -44,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SshConsole {
     private static final Logger LOG = LoggerFactory.getLogger(SshConsole.class);
     private static final int MAX_SESSIONS = 8;
+    private static final int MAX_CONNECTIONS = 16;
     private static final int MAX_FAILURES = 5;
     private static final int MAX_NETWORK_FAILURES = 50;
     private static final int MAX_TRACKED = 10_000;
@@ -73,8 +74,10 @@ final class SshConsole {
     private final Path hostKey;
     private final Login login;
     private final Console console;
-    /** The logged-in sessions. Guarded by itself. Connections that have not logged in yet are not counted: they end with the login timeout. */
+    /** The logged-in sessions. Guarded by itself. */
     private final Set<Session> sessions = new HashSet<>();
+    /** All accepted connections, including those still at login. Guarded by itself. */
+    private final Set<Session> connections = new HashSet<>();
     private final Map<String, long[]> failures = new ConcurrentHashMap<>();
     /** The size of the table of failed logins; a field only so that a test can make it small. */
     int maxTracked = MAX_TRACKED;
@@ -163,6 +166,14 @@ final class SshConsole {
         CoreModuleProperties.MAX_AUTH_REQUESTS.set(sshd, 3);
         sshd.addSessionListener(new SessionListener() {
             @Override
+            public void sessionCreated(Session session) {
+                if (!admit(connections, session, MAX_CONNECTIONS)) {
+                    LOG.warn("SSH connection from {} closed: more than {} open connections", peerOf(session), MAX_CONNECTIONS);
+                    session.close(false);
+                }
+            }
+
+            @Override
             public void sessionEvent(Session session, Event event) {
                 if (event == Event.Authenticated && !admit(sessions, session, MAX_SESSIONS)) {
                     LOG.warn("SSH session from {} closed: more than {} sessions", peerOf(session), MAX_SESSIONS);
@@ -172,6 +183,7 @@ final class SshConsole {
 
             @Override
             public void sessionClosed(Session session) {
+                release(connections, session);
                 release(sessions, session);
             }
         });
@@ -260,7 +272,7 @@ final class SshConsole {
     }
 
     /** Adds the session when there is room; the check and the insertion are one step. */
-    private static boolean admit(Set<Session> set, Session session, int limit) {
+    static boolean admit(Set<Session> set, Session session, int limit) {
         synchronized (set) {
             if (set.size() >= limit) {
                 return false;
@@ -270,7 +282,7 @@ final class SshConsole {
         }
     }
 
-    private static void release(Set<Session> set, Session session) {
+    static void release(Set<Session> set, Session session) {
         synchronized (set) {
             set.remove(session);
         }

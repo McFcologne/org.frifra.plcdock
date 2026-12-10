@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 /** The SSH server with a real client on the loopback address. */
 class SshConsoleTest {
@@ -248,6 +249,17 @@ class SshConsoleTest {
                 session.close();
             }
         }
+    }
+
+    @Test
+    void aConnectionLimitAlsoIncludesConnectionsBeforeLogin() {
+        var connections = new java.util.HashSet<org.apache.sshd.common.session.Session>();
+        var first = mock(org.apache.sshd.common.session.Session.class);
+        var second = mock(org.apache.sshd.common.session.Session.class);
+        assertTrue(SshConsole.admit(connections, first, 1));
+        assertFalse(SshConsole.admit(connections, second, 1));
+        SshConsole.release(connections, first);
+        assertTrue(SshConsole.admit(connections, second, 1));
     }
 
     @Test

@@ -33,9 +33,9 @@ final class SourceFilter extends OncePerRequestFilter {
         if (console != null && console.matches("[A-Za-z0-9-]{1,40}")) {
             ActivityLog.CLIENT.set(console);
         }
-        // Only a convenience of the web console, not a protection: any signed-in caller may send it, and then its
-        // commands stay out of the history. The live log and the log file still have them, with the caller's address.
-        if ("1".equals(request.getHeader("X-Console-Silent"))) {
+        // A caller may mark only safe background reads as silent. Legacy easy.cmd is intentionally excluded because
+        // its GET request can change a PLC; a client header must never hide such a command from the history.
+        if ("1".equals(request.getHeader("X-Console-Silent")) && backgroundRead(request)) {
             ActivityLog.SILENT.set(true);
         }
         try {
@@ -45,5 +45,20 @@ final class SourceFilter extends OncePerRequestFilter {
             ActivityLog.CLIENT.remove();
             ActivityLog.SILENT.remove();
         }
+    }
+
+    /** The root path is the same legacy endpoint as /easy.cmd when it carries a command in its query string;
+     * only a bare GET / (no query) is the redirect to index.html, which is as safe as any other background read. */
+    static boolean backgroundRead(HttpServletRequest request) {
+        if (!"GET".equals(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        if (uri.endsWith("/easy.cmd")) {
+            return false;
+        }
+        String query = request.getQueryString();
+        boolean rootCommand = uri.equals("/") && query != null && !query.isBlank();
+        return !rootCommand;
     }
 }
