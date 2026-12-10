@@ -498,22 +498,24 @@ function promptDialog(title, fields, { ok = t('OK'), message = '' } = {}) {
 
 // ── Encrypted settings file (settings page and macro editor) ───────────────
 const MIN_BACKUP_PASSWORD = 8;
-// The areas of the export: label and the sections of the settings file they stand for
+// The areas of the export: label, the sections of the settings file they stand for, and whether they are chosen at first.
+// The developer mode is not: it opens listeners and belongs to the machine it was set up on.
 const BACKUP_AREAS = [
-  ['PLCs and adapters', ['adapters']],
-  ['Administrator, API access and IP whitelist', ['security']],
-  ['Marker names, devices and actions', ['markers', 'markerDevices', 'markerActions']],
-  ['E60 projects, comments and NET stations', ['e60Comments', 'netStations', 'projectFiles']],
-  ['Macros', ['macros']],
-  ['Monitoring (InfluxDB)', ['influx']],
-  ['Developer mode', ['developer']]
+  ['PLCs and adapters', ['adapters'], true],
+  ['Administrator, API access and IP whitelist', ['security'], true],
+  ['Marker names, devices and actions', ['markers', 'markerDevices', 'markerActions'], true],
+  ['E60 projects, comments and NET stations', ['e60Comments', 'netStations', 'projectFiles'], true],
+  ['Macros', ['macros'], true],
+  ['Monitoring (InfluxDB)', ['influx'], true],
+  ['Developer mode', ['developer'], false]
 ];
 
 // Asks for a password (and the areas, unless `sections` is given) and downloads the encrypted file.
 // Returns false when the person cancels.
 async function settingsExportFile(sections = null) {
-  let message = t('The file is encrypted with this password. Without it the settings cannot be restored.');
-  let kept = BACKUP_AREAS.map(() => true);
+  const hint = t('The file is encrypted with this password. Without it the settings cannot be restored.');
+  let message = sections ? t('The macros of all PLCs go into the file.') + '\n\n' + hint : hint;
+  let kept = BACKUP_AREAS.map(([, , chosen]) => chosen);
   let password = null;
   let chosen = sections;
   while (password === null) {
@@ -539,7 +541,7 @@ async function settingsExportFile(sections = null) {
   const url = URL.createObjectURL(await r.blob());
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'plcdock-settings-backup.json';
+  link.download = sections ? 'plcdock-' + sections.join('-') + '.json' : 'plcdock-settings-backup.json';
   link.click();
   URL.revokeObjectURL(url);
   return true;
@@ -554,7 +556,7 @@ async function settingsImportFile(file, sections = null) {
   if (!envelope || envelope.format !== 'plcdock-settings') throw new Error(t('This is not an encrypted PlcDock settings file'));
   const values = await appDialog({
     title: sections ? t('Import macros') : t('Import settings'),
-    message: sections ? t('Replace the macros with the content of "{0}"?', file.name) : t('Replace the settings contained in "{0}"?', file.name),
+    message: sections ? t('Replace the macros of all PLCs with the content of "{0}"?', file.name) : t('Replace the settings contained in "{0}"?', file.name),
     fields: [{ label: t('Password of the file'), type: 'password', required: true }],
     ok: t('Replace'), danger: true
   });

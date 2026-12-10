@@ -126,4 +126,40 @@ class SettingsBackupTest {
         ((ObjectNode) withPrefix.get("security")).put("passwordHash", "{noop}secret");
         assertThrows(IllegalArgumentException.class, () -> SettingsBackup.validate(withPrefix));
     }
+
+    @Test
+    void importedMacrosAreCheckedLikeSavedOnes() throws Exception {
+        String valid = "{\"name\":\"Light\",\"steps\":[{\"type\":\"then\",\"actions\":[{\"net\":1,\"object\":4,\"index\":5,\"mode\":\"pulse\",\"ms\":10}]}]}";
+        SettingsBackup.validate(MAPPER.readTree("{\"macros\":{\"cellar\":[" + valid + "]}}"));
+        for (String broken : new String[] {"{\"macros\":[]}", "{\"macros\":{\"cellar\":{}}}",
+                "{\"macros\":{\"cellar\":[{\"name\":\"x\",\"steps\":[{\"type\":\"then\",\"actions\":[{\"net\":1,\"object\":4,\"index\":5,\"mode\":\"toggle\"}]}]}]}}"}) {
+            assertThrows(IllegalArgumentException.class, () -> SettingsBackup.validate(MAPPER.readTree(broken)), broken);
+        }
+    }
+
+    @Test
+    void importedDeveloperSettingsAreCheckedLikeSavedOnes() throws Exception {
+        SettingsBackup.validate(MAPPER.readTree("{\"developer\":{\"enabled\":true,\"basePort\":9100,"
+                + "\"entries\":[{\"name\":\"board-1\",\"mode\":\"forward\",\"port\":9101},{\"name\":\"board-2\",\"mode\":\"mock\",\"port\":9102}]}}"));
+        for (String broken : new String[] {
+                "{\"developer\":{\"enabled\":true,\"basePort\":0}}",
+                "{\"developer\":{\"port\":70000}}",
+                "{\"developer\":{\"entries\":[{\"name\":\"bad name\",\"mode\":\"forward\"}]}}",
+                "{\"developer\":{\"entries\":[{\"name\":\"a\",\"mode\":\"raw\"}]}}",
+                "{\"developer\":{\"enabled\":true,\"entries\":[{\"name\":\"a\",\"port\":9101},{\"name\":\"b\",\"port\":9101}]}}",
+                "{\"developer\":{\"entries\":[{\"name\":\"a\"},{\"name\":\"a\"}]}}"}) {
+            assertThrows(IllegalArgumentException.class, () -> SettingsBackup.validate(MAPPER.readTree(broken)), broken);
+        }
+    }
+
+    @Test
+    void importReportsWhatItTookOver(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var store = new SettingsStore(MAPPER, directory.toString());
+        store.put("macros", MAPPER.readTree("{}"));
+        store.put("markers", MAPPER.readTree("{\"1.4.1\":\"Pump\"}"));
+        String text = store.exportEncrypted(PASSWORD, null);
+        assertEquals(java.util.Set.of("macros", "markers"),
+                store.importEncrypted(MAPPER.readTree(text), PASSWORD, java.util.List.of("macros", "markers", "security")));
+        assertEquals(java.util.Set.of("macros"), store.importEncrypted(MAPPER.readTree(text), PASSWORD, java.util.List.of("macros")));
+    }
 }

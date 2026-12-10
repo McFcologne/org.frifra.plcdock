@@ -103,7 +103,7 @@ const DE = {
   'Allowed addresses (IP whitelist)': 'Erlaubte Adressen (IP-Whitelist)', 'Export': 'Exportieren', 'Import …': 'Importieren …',
   'Log folder': 'Log-Ordner', 'Exported': 'Exportiert', 'Imported': 'Importiert',
   'Replace the settings contained in "{0}"?': 'Die in "{0}" enthaltenen Einstellungen ersetzen?',
-  'PLCs and adapters': 'SPSen und Adapter', 'Administrator, API access and IP whitelist': 'Administrator, API-Zugang und IP-Whitelist',
+  'PLCs and adapters': 'Steuerungen und Adapter', 'Administrator, API access and IP whitelist': 'Administrator, API-Zugang und IP-Whitelist',
   'Marker names, devices and actions': 'Merkernamen, Geräte und Aktionen', 'E60 projects, comments and NET stations': 'E60-Projekte, Kommentare und NET-Stationen',
   'Monitoring (InfluxDB)': 'Überwachung (InfluxDB)', 'Developer mode': 'Entwicklermodus', 'Choose at least one area': 'Wähle mindestens einen Bereich',
   'Name is missing': 'Name fehlt', 'Delete PLC /{0}/?': 'Steuerung /{0}/ löschen?', 'Default PLC': 'Standard-Steuerung',
@@ -169,7 +169,7 @@ const DE = {
   // macros
   'A macro with this name or ID exists': 'Ein Makro mit diesem Namen oder dieser ID gibt es schon', 'ID': 'ID', 'The ID calls the macro (command, REST). It stays when the macro is renamed.': 'Die ID ruft das Makro auf (Befehl, REST). Sie bleibt, wenn das Makro umbenannt wird.',
   'Duplicate': 'Duplizieren', 'Copy this macro under a new name': 'Dieses Makro unter neuem Namen kopieren', 'copy': 'Kopie', 'Macro': 'Makro',
-  'Import': 'Importieren', 'Import macros': 'Makros importieren', 'Export macros': 'Makros exportieren', 'Replace the macros with the content of "{0}"?': 'Die Makros durch den Inhalt von "{0}" ersetzen?', 'Search macros': 'Makros suchen', '{0} macros': '{0} Makros', 'No matching macros': 'Keine passenden Makros', 'steps': 'Schritte', 'write': 'Schreiben', 'writes': 'Schreibvorgänge', 'Could not export macros': 'Makros konnten nicht exportiert werden', 'Could not import macros': 'Makros konnten nicht importiert werden',
+  'Import': 'Importieren', 'Import macros': 'Makros importieren', 'Export macros': 'Makros exportieren', 'Replace the macros of all PLCs with the content of "{0}"?': 'Die Makros aller Steuerungen durch den Inhalt von "{0}" ersetzen?', 'The macros of all PLCs go into the file.': 'Die Makros aller Steuerungen kommen in die Datei.', 'Search macros': 'Makros suchen', '{0} macros': '{0} Makros', 'No matching macros': 'Keine passenden Makros', 'steps': 'Schritte', 'write': 'Schreiben', 'writes': 'Schreibvorgänge', 'Could not export macros': 'Makros konnten nicht exportiert werden', 'Could not import macros': 'Makros konnten nicht importiert werden',
   'Macros': 'Makros', 'New macro': 'Neues Makro', 'No macros yet': 'Noch keine Makros', 'Could not load the macros': 'Makros konnten nicht geladen werden',
   'Pick a macro or create a new one. A macro is a stored list of steps for this PLC: check a condition, switch something, wait, check the result.': 'Wähle ein Makro oder lege ein neues an. Ein Makro ist eine gespeicherte Liste von Schritten für diese Steuerung: eine Bedingung prüfen, etwas schalten, warten, das Ergebnis prüfen.',
   'Name of the macro': 'Name des Makros', 'unsaved': 'ungespeichert', 'Save': 'Speichern', 'Test run': 'Testlauf', 'Run': 'Ausführen', 'Delete': 'Löschen', 'Really delete?': 'Wirklich löschen?',

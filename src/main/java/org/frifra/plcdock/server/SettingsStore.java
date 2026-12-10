@@ -112,9 +112,9 @@ final class SettingsStore {
 
     /**
      * Takes over the sections of an encrypted export; sections the file does not contain stay as they are. With
-     * {@code only}, other sections of the file are ignored.
+     * {@code only}, other sections of the file are ignored. Returns the names of the sections that were taken over.
      */
-    synchronized void importEncrypted(JsonNode envelope, char[] password, java.util.Collection<String> only) throws IOException {
+    synchronized java.util.Set<String> importEncrypted(JsonNode envelope, char[] password, java.util.Collection<String> only) throws IOException {
         ObjectNode imported = SettingsBackup.decrypt(mapper, envelope, password);
         if (only != null && !only.isEmpty()) {
             ObjectNode limited = mapper.createObjectNode();
@@ -126,21 +126,23 @@ final class SettingsStore {
             if (limited.isEmpty()) {
                 throw new IllegalArgumentException("The file does not contain " + String.join(", ", only));
             }
-            replace(limited);
-            return;
+            return replace(limited);
         }
-        replace(imported);
+        return replace(imported);
     }
 
-    synchronized void replace(JsonNode imported) throws IOException {
+    synchronized java.util.Set<String> replace(JsonNode imported) throws IOException {
         SettingsBackup.validate(imported);
         ObjectNode copy = root.deepCopy();
+        java.util.Set<String> taken = new java.util.LinkedHashSet<>();
         for (String section : SettingsBackup.SECTIONS) {
             if (imported.has(section)) {
                 copy.set(section, imported.get(section));
+                taken.add(section);
             }
         }
         write(copy);
+        return taken;
     }
 
     private void write(ObjectNode value) throws IOException {

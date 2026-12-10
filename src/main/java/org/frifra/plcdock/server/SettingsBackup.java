@@ -155,6 +155,72 @@ final class SettingsBackup {
                 throw new IllegalArgumentException("Section " + name + " has the wrong type");
             }
         }
+        JsonNode macros = object.get("macros");
+        if (macros != null && !macros.isNull()) {
+            validateMacros(macros);
+        }
+        JsonNode developer = object.get("developer");
+        if (developer != null && !developer.isNull()) {
+            validateDeveloper(developer);
+        }
+    }
+
+    /** The macros of every PLC go through the same check as a macro saved in the editor. */
+    private static void validateMacros(JsonNode macros) {
+        if (!macros.isObject()) {
+            throw new IllegalArgumentException("Section macros must be an object with a list of macros per PLC");
+        }
+        macros.properties().forEach(plc -> {
+            if (!plc.getValue().isArray()) {
+                throw new IllegalArgumentException("Section macros: the macros of " + plc.getKey() + " must be a list");
+            }
+            for (JsonNode macro : plc.getValue()) {
+                try {
+                    MacroStore.validate(macro);
+                } catch (IllegalArgumentException failure) {
+                    throw new IllegalArgumentException("Section macros (" + plc.getKey() + "): " + failure.getMessage());
+                }
+            }
+        });
+    }
+
+    /** The checks of the developer page for the ports, board names and modes; an imported file must not bypass them. */
+    private static void validateDeveloper(JsonNode developer) {
+        if (!developer.isObject()) {
+            throw new IllegalArgumentException("Section developer must be an object");
+        }
+        range(developer, "port", 0, 65535);
+        range(developer, "basePort", 1, 65535);
+        JsonNode entries = developer.get("entries");
+        if (entries == null || entries.isNull()) {
+            return;
+        }
+        if (!entries.isArray()) {
+            throw new IllegalArgumentException("Section developer: entries must be a list");
+        }
+        Set<String> names = new java.util.HashSet<>();
+        Set<Integer> ports = new java.util.HashSet<>();
+        for (JsonNode entry : entries) {
+            if (!entry.isObject()) {
+                throw new IllegalArgumentException("Section developer: an entry is not an object");
+            }
+            String name = entry.path("name").asText("");
+            if (!name.matches("[A-Za-z0-9_-]{1,40}")) {
+                throw new IllegalArgumentException("Section developer: use letters, digits, - and _ for the name of a board");
+            }
+            if (!names.add(name)) {
+                throw new IllegalArgumentException("Section developer: the name " + name + " is used twice");
+            }
+            String mode = entry.path("mode").asText("forward");
+            if (!mode.equals("forward") && !mode.equals("mock")) {
+                throw new IllegalArgumentException("Section developer: choose forward or mock for " + name);
+            }
+            range(entry, "port", 0, 65535);
+            if (developer.path("enabled").asBoolean(false) && entry.path("enabled").asBoolean(true)
+                    && (entry.path("port").asInt(0) < 1 || !ports.add(entry.path("port").asInt(0)))) {
+                throw new IllegalArgumentException("Section developer: enter a free port between 1 and 65535 for " + name);
+            }
+        }
     }
 
     private static void validateAdapter(JsonNode entry) {

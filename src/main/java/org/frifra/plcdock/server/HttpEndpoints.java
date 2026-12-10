@@ -29,6 +29,7 @@ import java.util.stream.IntStream;
 final class HttpEndpoints {
     private final CommandProcessor commands;
     private final MacroStore macroStore;
+    private final org.springframework.beans.factory.ObjectProvider<CaptureEndpoint> capture;
     private final AdapterRegistry registry;
     private final ActivityLog log;
     private final AccessControl access;
@@ -45,7 +46,8 @@ final class HttpEndpoints {
 
     HttpEndpoints(CommandProcessor commands, AdapterRegistry registry, ActivityLog log, AccessControl access,
                   CommandHistory history, SettingsStore settings, MarkerInventory markers, HealthMonitor health,
-                  ProjectArchive projects, MacroStore macroStore, tools.jackson.databind.ObjectMapper mapper,
+                  ProjectArchive projects, MacroStore macroStore, org.springframework.beans.factory.ObjectProvider<CaptureEndpoint> capture,
+                  tools.jackson.databind.ObjectMapper mapper,
                   org.springframework.beans.factory.ObjectProvider<MockBackend> mock,
                   org.springframework.beans.factory.ObjectProvider<org.springframework.boot.info.BuildProperties> build) {
         org.springframework.boot.info.BuildProperties info = build.getIfAvailable();
@@ -53,6 +55,7 @@ final class HttpEndpoints {
         this.health = health;
         this.projects = projects;
         this.macroStore = macroStore;
+        this.capture = capture;
         this.mapper = mapper;
         this.mockBackend = mock.getIfAvailable();
         this.commands = commands;
@@ -136,12 +139,30 @@ final class HttpEndpoints {
         }
     }
 
+    /** The {@code sections} of a request: absent means all, anything else than a list of names is refused. */
+    static List<String> sectionsOf(JsonNode body) {
+        JsonNode node = body.path("sections");
+        if (node.isMissingNode() || node.isNull()) {
+            return List.of();
+        }
+        if (!node.isArray()) {
+            throw new IllegalArgumentException("sections must be a list of names");
+        }
+        List<String> names = new ArrayList<>();
+        node.forEach(section -> {
+            if (!section.isTextual()) {
+                throw new IllegalArgumentException("sections must be a list of names");
+            }
+            names.add(section.asText());
+        });
+        return names;
+    }
+
     /** The settings for backup or transfer: encrypted with the given password, contains password hashes. */
     @PostMapping(value = "/internal/settings/export", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<?> exportSettings(@RequestBody JsonNode body) {
         try {
-            List<String> sections = new ArrayList<>();
-            body.path("sections").forEach(section -> sections.add(section.asText()));
+            List<String> sections = sectionsOf(body);
             return ResponseEntity.ok()
                     .header("Content-Disposition", "attachment; filename=\"plcdock-settings-backup.json\"")
                     .contentType(MediaType.APPLICATION_JSON).body(settings.exportEncrypted(string(body, "password").toCharArray(), sections));
@@ -155,12 +176,21 @@ final class HttpEndpoints {
     @PutMapping(value = "/internal/settings/import", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Map<String, Object>> importSettings(@RequestBody JsonNode body) {
         try {
-            List<String> only = new ArrayList<>();
-            body.path("sections").forEach(section -> only.add(section.asText()));
-            settings.importEncrypted(node(body, "file"), string(body, "password").toCharArray(), only);
-            registry.reload();
-            access.reload();
-            health.reload();
+            java.util.Set<String> taken = settings.importEncrypted(node(body, "file"), string(body, "password").toCharArray(),
+                    sectionsOf(body));
+            // only what the file changed is loaded again: macros alone must not drop the connections to the PLCs
+            if (taken.contains("adapters")) {
+                registry.reload();
+            }
+            if (taken.contains("security")) {
+                access.reload();
+            }
+            if (taken.stream().anyMatch(section -> !java.util.Set.of("macros", "developer", "security").contains(section))) {
+                health.reload();
+            }
+            if (taken.contains("developer")) {
+                capture.ifAvailable(CaptureEndpoint::reload);
+            }
             org.slf4j.LoggerFactory.getLogger("plcdock.security").warn("Settings imported");
             return ResponseEntity.ok(state());
         } catch (IOException | RuntimeException failure) {
