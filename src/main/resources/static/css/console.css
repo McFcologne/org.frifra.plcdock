@@ -79,7 +79,10 @@
 #console-panel:fullscreen #output { font-size: .9rem; }
 #history-list li { display: flex; align-items: center; gap: .55rem; padding: .3rem .8rem .3rem calc(.8rem - 3px); border-left: 3px solid transparent; cursor: pointer; }
 .hist-time { color: var(--dim); font-size: .68rem; flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
-.hist-day { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .5rem; padding: .3rem .8rem; background: var(--surface2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+/* No top border: the pane head already has a bottom border, and a different offset for the first day makes the line jump while scrolling.
+   will-change keeps the sticky bar on its own layer so the compositor holds it in place while scrolling (otherwise it lags a frame and the rows
+   show above it); the shadow paints the bar colour two pixels upwards for the rounding at fractional positions. */
+.hist-day { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .5rem; padding: .3rem .8rem; background: var(--surface2); border-bottom: 1px solid var(--border); will-change: transform; box-shadow: 0 -2px 0 var(--surface2);
   color: var(--dim); font-size: .68rem; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; cursor: default; }
 #history-list li.hist-day:hover { background: var(--surface2); border-left-color: transparent; }
 #history-list li.gone .hist-command { opacity: .5; }
