@@ -18,12 +18,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +45,8 @@ final class SshConsole {
     private static final Logger LOG = LoggerFactory.getLogger(SshConsole.class);
     private static final int MAX_SESSIONS = 8;
     private static final int MAX_FAILURES = 5;
+    private static final int MAX_NETWORK_FAILURES = 50;
+    private static final int MAX_TRACKED = 10_000;
     private static final long FAILURE_WINDOW_MS = Duration.ofMinutes(10).toMillis();
 
     /** Decides a login: the name and password, from the given address. */
@@ -67,9 +73,11 @@ final class SshConsole {
     private final Path hostKey;
     private final Login login;
     private final Console console;
-    /** The logged-in sessions. Connections that have not logged in yet are limited by the login timeout instead. */
-    private final Set<Session> sessions = ConcurrentHashMap.newKeySet();
+    /** The logged-in sessions. Guarded by itself. Connections that have not logged in yet are not counted: they end with the login timeout. */
+    private final Set<Session> sessions = new HashSet<>();
     private final Map<String, long[]> failures = new ConcurrentHashMap<>();
+    /** The size of the table of failed logins; a field only so that a test can make it small. */
+    int maxTracked = MAX_TRACKED;
     private SshServer server;
 
     @Autowired
@@ -151,23 +159,20 @@ final class SshConsole {
         sshd.setShellFactory(channel -> new SshShell(console, source(channel.getSession()), null));
         sshd.setCommandFactory((channel, command) -> new SshShell(console, source(channel.getSession()), command));
         CoreModuleProperties.IDLE_TIMEOUT.set(sshd, Duration.ofMinutes(10));
-        CoreModuleProperties.AUTH_TIMEOUT.set(sshd, Duration.ofSeconds(30));
+        CoreModuleProperties.AUTH_TIMEOUT.set(sshd, Duration.ofSeconds(10));
         CoreModuleProperties.MAX_AUTH_REQUESTS.set(sshd, 3);
         sshd.addSessionListener(new SessionListener() {
             @Override
             public void sessionEvent(Session session, Event event) {
-                if (event == Event.Authenticated) {
-                    sessions.add(session);
-                    if (sessions.size() > MAX_SESSIONS) {
-                        LOG.warn("SSH session from {} closed: more than {} sessions", peerOf(session), MAX_SESSIONS);
-                        session.close(false);
-                    }
+                if (event == Event.Authenticated && !admit(sessions, session, MAX_SESSIONS)) {
+                    LOG.warn("SSH session from {} closed: more than {} sessions", peerOf(session), MAX_SESSIONS);
+                    session.close(false);
                 }
             }
 
             @Override
             public void sessionClosed(Session session) {
-                sessions.remove(session);
+                release(sessions, session);
             }
         });
         // the key is created with the first start and must stay with this installation
@@ -193,8 +198,9 @@ final class SshConsole {
             return false;
         }
         String peer = socket.getAddress().getHostAddress();
+        String network = networkKey(socket.getAddress());
         String name = printable(user);
-        if (blocked(peer)) {
+        if (blocked(peer, MAX_FAILURES) || network != null && blocked(network, MAX_NETWORK_FAILURES)) {
             LOG.warn("SSH login of '{}' from {} refused: too many failed attempts", name, peer);
             return false;
         }
@@ -204,26 +210,70 @@ final class SshConsole {
             return true;
         }
         recordFailure(peer);
+        if (network != null) {
+            recordFailure(network);
+        }
         LOG.warn("SSH login of '{}' from {} failed", name, peer);
         return false;
     }
 
-    private boolean blocked(String peer) {
-        long[] entry = failures.get(peer);
-        return entry != null && entry[0] >= MAX_FAILURES && System.currentTimeMillis() - entry[1] < FAILURE_WINDOW_MS;
+    /**
+     * The network a failed login is also counted for: the /64 of an IPv6 address, which one client controls and can
+     * change at will. The limit for the network is higher than that for one address, so one computer cannot lock
+     * out the others of its network. IPv4 has no network key.
+     */
+    static String networkKey(InetAddress address) {
+        byte[] raw = address.getAddress();
+        if (address instanceof Inet6Address && raw.length == 16) {
+            return HexFormat.of().formatHex(raw, 0, 8) + "::/64";
+        }
+        return null;
     }
 
-    private void recordFailure(String peer) {
+    boolean blocked(String key, int limit) {
+        long[] entry = failures.get(key);
+        return entry != null && entry[0] >= limit && System.currentTimeMillis() - entry[1] < FAILURE_WINDOW_MS;
+    }
+
+    /**
+     * Counts a failed login. When the table is full, an entry that is not yet near its limit is dropped to make room
+     * (the one with the fewest failures, then the oldest), so addresses that have been blocked stay blocked and
+     * counting never stops.
+     */
+    synchronized void recordFailure(String key) {
         long now = System.currentTimeMillis();
         if (failures.size() > 1000) {
             failures.values().removeIf(entry -> now - entry[1] >= FAILURE_WINDOW_MS);
         }
-        failures.compute(peer, (key, entry) -> {
+        if (failures.size() >= maxTracked && !failures.containsKey(key)) {
+            failures.entrySet().stream()
+                    .min(Comparator.<Map.Entry<String, long[]>>comparingLong(entry -> entry.getValue()[0])
+                            .thenComparingLong(entry -> entry.getValue()[1]))
+                    .ifPresent(entry -> failures.remove(entry.getKey()));
+        }
+        failures.compute(key, (name, entry) -> {
             if (entry == null || now - entry[1] >= FAILURE_WINDOW_MS) {
                 return new long[] {1, now};
             }
             return new long[] {entry[0] + 1, now};
         });
+    }
+
+    /** Adds the session when there is room; the check and the insertion are one step. */
+    private static boolean admit(Set<Session> set, Session session, int limit) {
+        synchronized (set) {
+            if (set.size() >= limit) {
+                return false;
+            }
+            set.add(session);
+            return true;
+        }
+    }
+
+    private static void release(Set<Session> set, Session session) {
+        synchronized (set) {
+            set.remove(session);
+        }
     }
 
     private static String peerOf(Session session) {

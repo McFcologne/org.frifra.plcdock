@@ -135,6 +135,27 @@ class SshShellTest {
     }
 
     @Test
+    void inputFromAPipeIsReadAsUtf8() throws Exception {
+        Plcs plcs = new Plcs();
+        // the bytes of "Grüße" in UTF-8, handed over as Latin-1 characters
+        run(plcs, null, false, "show Gr\u00c3\u00bc\u00c3\u009fe\n");
+        assertEquals(List.of("-:show Grüße"), plcs.calls);
+    }
+
+    @Test
+    void controlCharactersDoNotReachTheCommandsAndALongLineIsRefused() {
+        Plcs plcs = new Plcs();
+        SshShell shell = new SshShell(plcs, "x", null);
+        shell.handle("show\u001b[31m server\u0007");
+        assertEquals(List.of("-:show [31m server"), plcs.calls);
+        shell.handle("show\u0085a\u009bb\u2028c\u202ed\u200be\ufeff");
+        assertEquals("-:show a b c d e", plcs.calls.get(1));
+        String refused = shell.handle("x".repeat(2001)).text();
+        assertTrue(refused.startsWith("ERROR line too long"), refused);
+        assertEquals(2, plcs.calls.size());
+    }
+
+    @Test
     void aTerminalEchoesAndEditsTheLine() throws Exception {
         Plcs plcs = new Plcs();
         // "shw", backspace, "ow server", enter, a line that Ctrl-U clears, then Ctrl-D on an empty line
