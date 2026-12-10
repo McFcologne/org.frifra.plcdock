@@ -911,7 +911,11 @@ async function loadHistory() {
     const r = await apiFetch(cfg.url + '/internal/history');
     if (r.ok) {
       const history = await r.json();
-      cmdHistory = history.entries || (history.commands || []).map(command => ({ command }));
+      const loaded = history.entries || (history.commands || []).map(command => ({ command }));
+      if (JSON.stringify(loaded) === JSON.stringify(cmdHistory)) return;
+      // the hover card of an entry stays: draw the new list a moment later
+      if (tipTarget) { loadHistoryLater(); return; }
+      cmdHistory = loaded;
       renderHistory();
       [...new Set(cmdHistory.map(entry => entry.folder || ''))].forEach(refreshMarkerCache);
     }
@@ -937,7 +941,7 @@ function historyIsLocal(entry) {
 function toggleHistoryLocal() {
   historyLocalOnly = !historyLocalOnly;
   try { localStorage.setItem('plcdock-history-local', historyLocalOnly ? '1' : '0'); } catch (e) { /* storage unavailable */ }
-  renderHistory();
+  renderHistory(false);
 }
 
 async function replayHistory(entry, button) {
@@ -984,8 +988,11 @@ function historyDay(timestamp, now) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(timestamp);
 }
 
-function renderHistory() {
+function renderHistory(keepPosition = true) {
   const ul = document.getElementById('history-list');
+  // Entries are added at the top. Whoever has scrolled down keeps the rows in view, at the top the new entry shows.
+  const scrolled = keepPosition ? ul.scrollTop : 0;
+  const height = ul.scrollHeight;
   ul.replaceChildren();
   const fullFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
   const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
@@ -1036,6 +1043,7 @@ function renderHistory() {
     };
     ul.appendChild(li);
   });
+  if (scrolled > 0) ul.scrollTop = scrolled + ul.scrollHeight - height;
 }
 setInterval(() => { if (!tipTarget) renderHistory(); }, 60000);
 

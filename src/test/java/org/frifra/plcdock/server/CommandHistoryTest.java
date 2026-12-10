@@ -79,6 +79,25 @@ class CommandHistoryTest {
     }
 
     @Test
+    void aSilentCommandStaysInTheLiveLogButNotInTheHistory(@TempDir Path directory) {
+        ActivityLog log = new ActivityLog();
+        CommandHistory history = history(directory);
+        log.history(history);
+        ActivityLog.SOURCE.set("10.0.0.5");
+        ActivityLog.SILENT.set(true);
+        try {
+            log.add("/keller/", "cmd", "read_clock 1");
+        } finally {
+            ActivityLog.SOURCE.remove();
+            ActivityLog.SILENT.remove();
+        }
+        assertEquals(1, log.since(0).size());
+        assertEquals("10.0.0.5", log.since(0).get(0).source());
+        assertEquals(0, history.list().size());
+        history.stop();
+    }
+
+    @Test
     void aCommandAfterShutdownIsNotLost(@TempDir Path directory) {
         CommandHistory history = history(directory);
         history.stop();

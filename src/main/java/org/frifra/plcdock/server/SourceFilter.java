@@ -34,7 +34,7 @@ final class SourceFilter extends OncePerRequestFilter {
             ActivityLog.CLIENT.set(console);
         }
         // Only a convenience of the web console, not a protection: any signed-in caller may send it, and then its
-        // commands stay out of the history (the live log shows them anyway).
+        // commands stay out of the history. The live log and the log file still have them, with the caller's address.
         if ("1".equals(request.getHeader("X-Console-Silent"))) {
             ActivityLog.SILENT.set(true);
         }

@@ -24,7 +24,10 @@ final class ActivityLog {
     /** Console that sent the request being handled on this thread (header {@code X-Console-Client}), empty for other callers. */
     static final ThreadLocal<String> CLIENT = new ThreadLocal<>();
 
-    /** The request being handled on this thread must not enter the command history (a background read of the console). */
+    /**
+     * The request being handled on this thread must not enter the command history (a background read of the console).
+     * It is still written to the live log and the log file with the caller's address.
+     */
     static final ThreadLocal<Boolean> SILENT = new ThreadLocal<>();
 
     record Entry(long seq, String time, String folder, String source, String kind, String text, String client) {}
