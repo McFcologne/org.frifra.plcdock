@@ -166,6 +166,8 @@ docker compose up -d --build
 
 `.env` and the data directory stay as they are. Do not run `git pull` while you have uncommitted changes of your own in the checkout.
 
+A console or settings page that stays open during the update notices the new version (the server names its build in every answer of the internal API) and reloads itself. The sign-in stays, because it is stored in the data directory. The page waits while a request runs, you acted in the last ten seconds, a dialog is open, a macro has unsaved changes or a changed field holds something; a notice with a button *Reload now* is shown meanwhile. Pages of a development build never reload.
+
 ### Ready-made image from the registry
 
 The release workflow publishes the image as `ghcr.io/mcfcologne/plcdock` and, when the Docker Hub secrets are set, as `mcfcologne/plcdock` (tags `<version>` and `latest`; `amd64` and `arm64`). Use it instead of building:
@@ -237,13 +239,15 @@ The **DE / EN** button in the header switches the language, **Dark** / **Light**
 
 ## The window
 
-The first menu item has three views, selected by the tabs above the work area: the console, the PLC Explorer and the E60 editor. The bar above the work area shows the connection state of the selected PLC and lets you switch between the configured PLCs and the running mock boards (marked *Mock*). The view, the explorer page and the PLC you chose are remembered. The columns on both sides fold in and out with the handles at their edges. Each area remembers its own state of the two columns: the console starts with both open; the PLC Explorer starts with the command list folded in, so that the display has room; the circuit diagram also starts with the log folded in, so that the whole diagram fits. If you open or close a column, that choice stays for this area in your browser. The footer shows the version and links the README, the license, the notices and this manual.
+The first menu item has four views, selected by the tabs above the work area: the console, the PLC Explorer, the E60 editor and the macros (the last three only for a PLC on a serial adapter). The bar above the work area shows the connection state of the selected PLC and lets you switch between the configured PLCs and the running mock boards (marked *Mock*). The view, the explorer page and the PLC you chose are remembered. The columns on both sides fold in and out with the handles at their edges. Each area remembers its own state of the two columns: the console starts with both open; the PLC Explorer starts with the command list folded in, so that the display has room; the circuit diagram also starts with the log folded in, so that the whole diagram fits. If you open or close a column, that choice stays for this area in your browser. The footer shows the version and links the README, the license, the notices and this manual.
 
 ### Console
 
 The left column lists the commands of the `easy.cmd` interface by group (server, connection, process image, device, security); a click runs the command or asks for its parameters. The input line at the bottom accepts any command (Tab completes). The right column shows the live log of all requests and, under *History*, the earlier ones. The small *curl* button of a line shows the same call as a REST request.
 
 ![Console](images/console.png)
+
+The live log is the only output of the console, and it is the same for every client that is connected: what you type, what the REST API receives and what other programs send all appear in it. Your own commands are marked. A command for another PLC is sent by naming that PLC first (`keller show server`). The history keeps only the commands. Hovering a line or a history entry shows a card with what the command does, the PLC, the device and the COM port, a button to run the command again and one that shows the same call as a `curl` command. The console can be maximised.
 
 In the console every answer goes to the output. In the PLC Explorer the output is hidden; there the commands that you click in the left column show their answer in a small popup, prepared for reading: the clock as date and time, object values in decimal, hexadecimal and binary, and `show connections` as one block per PLC with its type, adapter, baud rate, state and the external clients that share it. Commands from the input line, the history or the PLC switch only write to the console.
 
@@ -322,6 +326,38 @@ Writing to a marker needs *Send directly* or a confirmation each time. Only writ
 Opens an `.e60` project, adds stations and rungs and saves a new file with *Download copy*. The original is never changed.
 
 ![E60 editor](images/editor.png)
+
+### Macros
+
+A macro is a stored list of steps for one PLC, called with a single command. It is meant for what you do by hand again and again, for example: when the output of the stairs light is off, give the marker that the PLC program uses as a button a short pulse. The picture shows exactly that: *if* Q2 of NET-ID 5 is 0, *then* pulse M2 for 10 ms. When Q2 is 1, the light is already on: the condition is not met, nothing is written and the macro ends with the message "Already on". A pulse of 10 ms has been enough to trigger an impulse relay on the PLC used for testing; take a longer one when your program needs it. The tab *Macros* edits the macros of the selected PLC. It is shown for PLCs on a serial adapter only.
+
+![Macros](images/macros.png)
+
+A macro has a name and an ID. The ID is made from the name (`Stairs light on` becomes `stairs-light-on`), stays when the macro is renamed and can be changed; it is what the command and the REST call use. The steps run from top to bottom, and there are four kinds:
+
+| Step | What it does |
+|---|---|
+| If | Compares one or more operands with a value (`==`, `!=`, `<`, `>`, `<=`, `>=`). When the condition does not hold, the macro ends here without any change and reports the message of this step (for example "Already on"). With several conditions you choose whether all or any of them must hold. |
+| Then | Writes: *Set* a value (0 to 255) or *Pulse* (write 1, wait the given milliseconds, write 0). Up to eight writes in one step. |
+| Wait | Waits 0 to 10000 ms, for example until the PLC has reacted. |
+| Check | Like *If*, but the result is the answer of the macro: one message when the condition holds, another when it does not. A check that does not hold is reported as an error. |
+
+A *Wait* and a *Check* after the *Then* are optional; add them when the macro has to confirm that the output really changed.
+
+Operands are picked by the names that you saved in the PLC Explorer (or typed as NET-ID, object and index). A macro has up to 50 steps. A value that cannot be read stops the macro before anything is written.
+
+**Test run** only reads. It goes through the steps, reports what each one would do and writes nothing. **Run** writes to the PLC, so use the test run first. The runs of one PLC do not overlap. *Duplicate* copies a macro under a new name.
+
+Once a macro is saved, the editor shows its call:
+
+```sh
+run_macro stairs-light-on          # in the console or by easy.cmd
+run_macro stairs-light-on dry      # test run
+list_macros
+curl -X POST 'http://127.0.0.1:8083/api/v1/macros/stairs-light-on/run'
+```
+
+The REST calls (`/api/v1/macros`) are described in the REST API reference. The macros of all PLCs are kept in the settings file (section `macros`) and are part of its export. *Export* and *Import* above the list use the same encrypted file as the settings page, restricted to the macros: the export asks for a password, and the import replaces the macros of all PLCs with those of the file.
 
 ## API
 
@@ -456,6 +492,10 @@ For protocol work and for the transparent mode (see the chapter below).
 | Settings file | Export and import of the settings as one encrypted file, for backup or for moving to another server |
 
 ![Settings file](images/settings-settings.png)
+
+*Export* asks for the areas and for a password. The areas are: PLCs and adapters; administrator, API access and IP whitelist; marker names, devices and actions; E60 projects, comments and NET stations; macros; monitoring (InfluxDB); and the developer mode (not chosen by default). Only the chosen areas go into the file. *Import* replaces exactly the areas that the file contains and leaves the others as they are; only what changed is loaded again. The file is checked completely before anything is replaced.
+
+![Export dialog](images/settings-export.png)
 
 ## Transparent mode: COM port software through PlcDock
 

@@ -89,6 +89,21 @@ await page.waitForTimeout(1200);
 await shot('editor');
 await page.evaluate(() => setMode('console'));
 
+// Macros: one demo macro on the PLC "heizung": when the output is off, give a marker a short pulse (the PLC program
+// switches the light on that marker), opened with a test run
+await page.evaluate(async () => {
+  const response = await apiFetch(base() + '/api/v1/macros/stairs-light-on', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Stairs light on', steps: [
+      { type: 'if', match: 'all', conditions: [{ net: 5, object: 1, index: 2, op: '==', value: 0 }], otherwise: 'Already on' },
+      { type: 'then', actions: [{ net: 5, object: 4, index: 2, mode: 'pulse', ms: 10 }] }] }) });
+  if (!response.ok) throw new Error('macro not saved: ' + response.status);
+});
+await page.evaluate(() => setMode('macros'));
+await page.evaluate(async () => { await macroLoad(); macroOpen(macroList[0]); await macroExecute(true); });
+await shot('macros', { clip: await page.locator('#macro-panel').boundingBox() });
+await page.evaluate(() => setMode('console'));
+
 // Display and keys per device family: the simulated PLCs report an easy800 (heizung), an MFD (keller), an easy700 (lager) and an easy400 (werkstatt)
 for (const [folder, name] of [['heizung', 'easy800'], ['keller', 'mfd'], ['lager', 'easy700'], ['werkstatt', 'easy400']]) {
   await page.goto(`${base}/index.html`);
@@ -123,6 +138,13 @@ await page.waitForTimeout(1200);
 for (const tab of ['plcs', 'access', 'monitoring', 'capture', 'settings']) {
   await tabShot(tab, `settings-${tab === 'capture' ? 'developer' : tab}`);
 }
+
+// The export dialog of the settings file: the areas to choose from
+await page.click('[data-tab=settings]');
+await page.evaluate(() => { exportSettings(); });
+await page.waitForTimeout(800);
+await shot('settings-export', { clip: await page.locator('dialog[open]').boundingBox() });
+await page.evaluate(() => document.querySelector('dialog[open]').close());
 
 // The test setup of the Developer area: the diagram of the transparent mode as the application draws it
 await page.click('[data-tab=package]');

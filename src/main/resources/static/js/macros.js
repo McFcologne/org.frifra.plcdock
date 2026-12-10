@@ -120,6 +120,7 @@ function macroRenderList() {
   const query = filter.value.trim().toLowerCase();
   const shown = macroList.filter(macro => !query || (macro.name + ' ' + macro.id).toLowerCase().includes(query));
   document.getElementById('mc-count').textContent = t('{0} macros', macroList.length);
+  macroDockEditor(); // the list is built again; the editor must not be lost with its old place
   list.replaceChildren();
   shown.forEach(macro => {
     const li = document.createElement('li');
@@ -141,6 +142,39 @@ function macroRenderList() {
     li.textContent = macroList.length ? t('No matching macros') : t('No macros yet');
     list.append(li);
   }
+  macroPlaceEditor();
+}
+
+// On a narrow screen the editor opens right below the macro in the list instead of beside it.
+const macroNarrow = window.matchMedia('(max-width: 720px)');
+macroNarrow.addEventListener('change', macroPlaceEditor);
+
+// The editor that was open above the new one folds away and the list moves up: the opened entry must not leave the
+// visible area at the top. It scrolls at most until the entry is at the upper edge.
+function macroKeepEntryInView() {
+  const entry = macroNarrow.matches && document.querySelector('#mc-list li.active');
+  if (!entry) return;
+  const area = document.getElementById('mc-body');
+  const offset = entry.getBoundingClientRect().top - area.getBoundingClientRect().top;
+  if (offset < 0) area.scrollTop += offset;
+}
+
+function macroDockEditor() {
+  document.getElementById('mc-main').append(document.getElementById('mc-editor'));
+  document.getElementById('mc-slot')?.remove();
+  document.getElementById('mc-body').classList.remove('mc-inline');
+}
+
+function macroPlaceEditor() {
+  macroDockEditor();
+  if (!macroNarrow.matches || !macroDraft) return;
+  const slot = document.createElement('li');
+  slot.id = 'mc-slot';
+  slot.className = 'mc-slot';
+  slot.append(document.getElementById('mc-editor'));
+  const active = document.querySelector('#mc-list li.active');
+  if (active) active.after(slot); else document.getElementById('mc-list').prepend(slot); // a new macro has no entry yet
+  document.getElementById('mc-body').classList.add('mc-inline');
 }
 
 function macroOpen(macro) {
@@ -151,6 +185,7 @@ function macroOpen(macro) {
   macroDeleteArmed = false;
   macroRun = null;
   macroRenderAll();
+  macroKeepEntryInView();
 }
 function macroNew() {
   macroDraft = { name: '', steps: [macroNewStep('if'), macroNewStep('then')] };
@@ -419,6 +454,7 @@ function macroRenderEditor() {
   const editor = document.getElementById('mc-editor');
   empty.hidden = !!macroDraft;
   editor.hidden = !macroDraft;
+  document.getElementById('mc-actions').hidden = !macroDraft;
   if (!macroDraft) return;
   const name = document.getElementById('mc-name');
   name.value = macroDraft.name;
@@ -487,7 +523,9 @@ function macroUpdateButtons() {
   document.getElementById('mc-test').disabled = !saved;
   document.getElementById('mc-exec').disabled = !saved;
   document.getElementById('mc-delete').disabled = !macroOriginalId;
-  document.getElementById('mc-delete').textContent = macroDeleteArmed ? t('Really delete?') : t('Delete');
+  const remove = document.getElementById('mc-delete');
+  remove.querySelector('.mc-label').textContent = macroDeleteArmed ? t('Really delete?') : t('Delete');
+  remove.classList.toggle('armed', macroDeleteArmed); // the question stays readable when the buttons show icons only
   document.getElementById('mc-dirty').hidden = !macroDirty;
 }
 

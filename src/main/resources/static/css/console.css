@@ -470,9 +470,12 @@
 .mc-list-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-list-summary { margin-top: .13rem; color: var(--dim); font: .7rem var(--mono, monospace); }
 .mc-main { overflow-y: auto; padding: .8rem 1rem; }
+#mc-editor { container-type: inline-size; }
 .mc-hint { color: var(--dim); }
-.mc-title { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.mc-title { display: flex; align-items: center; gap: .5rem 1.2rem; flex-wrap: wrap; margin-bottom: .8rem; }
 .mc-dirty { font-size: .75rem; color: var(--warn); }
+.mc-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.mc-actions[hidden] { display: none; }
 .mc-step { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: .5rem .7rem; margin-bottom: .6rem; background: var(--surface); }
 .mc-step.mc-then { border-left-color: var(--accent-dark); }
 .mc-step.mc-wait { border-left-color: var(--dim); }
@@ -492,7 +495,7 @@
 #macro-panel .mc-op { width: 4.6rem; }
 #macro-panel .mc-mode { width: 6.5rem; }
 #macro-panel .mc-value, #macro-panel .mc-duration { width: 5.5rem; }
-#macro-panel .mc-title #mc-name { flex: none; width: 18rem; font-weight: 600; }
+#macro-panel .mc-title #mc-name { flex: none; width: 18rem; font-weight: 600; font-family: inherit; }
 #macro-panel .mc-field input { width: 100%; }
 .mc-reference { display: inline-flex; align-items: center; box-sizing: border-box; width: 14rem; height: 2.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--dim); font-size: .8rem; padding: 0 .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); }
@@ -510,8 +513,20 @@
 .mc-call div { display: flex; gap: .6rem; margin-top: .2rem; }
 .mc-call span { width: 5rem; flex: none; }
 .mc-call code { user-select: all; overflow-wrap: anywhere; color: var(--text); }
-.mc-idrow { display: flex; align-items: center; gap: .5rem; margin: -.4rem 0 .8rem; font-size: .8rem; color: var(--dim); }
+.mc-idrow { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: .8rem; color: var(--dim); }
 #macro-panel .mc-idrow input { width: 18rem; font-family: var(--mono, monospace); }
-@media (max-width: 720px) { .mc-body { grid-template-columns: 1fr; } .mc-library { max-height: 11rem; border-right: 0; border-bottom: 1px solid var(--border); } }
+/* Name and ID stand side by side while there is room; when they wrap, both labels get the same width so that the fields line up. */
+@container (max-width: 42rem) { .mc-title .mc-idrow > span { min-width: 2.6rem; } }
+@media (max-width: 720px) {
+  .mc-body { display: block; overflow-y: auto; }
+  .mc-library { border-right: 0; border-bottom: 1px solid var(--border); }
+  .mc-list { overflow: visible; }
+  .mc-inline .mc-main { display: none; }
+  /* only icons in the top bar; the text stays for screen readers and in the tooltip */
+  .mc-actions .btn { position: relative; }
+  .mc-actions .mc-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mc-actions .btn.armed .mc-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+}
+.mc-list li.mc-slot, .mc-list li.mc-slot:hover { padding: .6rem .8rem .2rem; cursor: default; border-left-color: var(--accent); background: var(--surface); }
 
 #target-bar.no-follow .follow, #target-bar.no-full #console-full { display: none; }
