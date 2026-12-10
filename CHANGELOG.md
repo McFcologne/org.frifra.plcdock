@@ -7,6 +7,7 @@
 - Settings file: the export asks which areas to include (PLCs, access, markers, E60 data, macros, monitoring, developer mode), the import replaces only the areas contained in the file, and the export no longer fails on a password hash with the `{bcrypt}` prefix. The macro editor exports and imports the same file, limited to the macros of all PLCs. An import checks macros and developer settings like the editor does, loads only what the file changed (macros alone keep the PLC connections) and the developer mode is not chosen by default.
 - Connection: the first request over another PlcDock no longer fails when the COM port there opens slowly. The initialization and the identification of a device are repeated, only these reads, never a write.
 - Connection: before every request the input of the adapter is emptied, so an answer that arrives late (a slow COM port at the far end, a repeated identification) is no longer taken for the answer to the next request and the values after it no longer stay one behind.
+- Update: an open page reloads itself when the server was replaced by a newer build (the sign-in stays). It waits while a dialog is open, a macro has unsaved changes or a field holds typed text, and shows a notice with a button meanwhile.
 
 ## 0.5.2
 

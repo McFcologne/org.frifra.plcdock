@@ -187,7 +187,51 @@ function apiFetch(url, options = {}) {
   options.credentials = 'same-origin';
   options.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': cookie('XSRF-TOKEN') },
     options.headers || {});
-  return fetch(url, options);
+  return fetch(url, options).then(response => { noteBuild(response); return response; });
+}
+
+// ── Update while the page is open ───────────────────────────────────────────
+// The server names its build on every answer of the internal API. When the container is replaced the sign-in
+// stays (it is stored), so the page only has to load the new files. It waits while something is being edited.
+let knownBuild = null;
+let updateNotice = null;
+
+function noteBuild(response) {
+  const build = response.headers.get('X-PlcDock-Build');
+  if (!build) return;
+  if (knownBuild === null) { knownBuild = build; return; }
+  if (build === knownBuild) return;
+  if (pageBusy()) { showUpdateNotice(); return; }
+  let last = 0;
+  try { last = +sessionStorage.getItem('plcdock-auto-reload') || 0; } catch (e) { /* storage unavailable */ }
+  if (Date.now() - last < 15000) return; // never a reload loop, even when the answers alternate between builds
+  try { sessionStorage.setItem('plcdock-auto-reload', String(Date.now())); } catch (e) { /* storage unavailable */ }
+  location.reload();
+}
+
+// Something is open that a reload would lose: a dialog, unsaved macro changes, or a field with typed text.
+function pageBusy() {
+  if (document.querySelector('dialog[open]')) return true;
+  if (typeof macroDirty !== 'undefined' && macroDirty) return true;
+  const field = document.activeElement;
+  return !!field && (field.tagName === 'TEXTAREA' || (field.tagName === 'INPUT' && /^(text|search|number|password)$/.test(field.type)))
+    && !field.readOnly && field.value !== '';
+}
+
+function showUpdateNotice() {
+  if (updateNotice) return;
+  updateNotice = document.createElement('div');
+  updateNotice.className = 'update-notice';
+  updateNotice.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = t('A new version is available. The page reloads when nothing is being edited.');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn';
+  button.textContent = t('Reload now');
+  button.onclick = () => location.reload();
+  updateNotice.append(text, button);
+  document.body.appendChild(updateNotice);
 }
 
 async function logout() {
