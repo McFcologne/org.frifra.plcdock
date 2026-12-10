@@ -284,3 +284,6 @@ input[type=checkbox]:disabled { opacity: .5; cursor: not-allowed; }
 .card > h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font: 600 15px/1.25 var(--display); letter-spacing: -.2px; color: var(--text); }
 .card h3 { font: 600 15px/1.25 var(--display); letter-spacing: -.2px; color: var(--text); margin: 0; }
 .card > h2 > svg:first-child { box-sizing: border-box; flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 10px; color: var(--accent); background: var(--accent-bg); }
+
+.update-notice { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: .75rem;
+  padding: .55rem .8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: var(--lift); font-size: .85rem; }
