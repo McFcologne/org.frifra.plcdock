@@ -231,16 +231,6 @@ final class HttpEndpoints {
                 "commands", entries.stream().map(CommandHistory.Entry::command).toList()));
     }
 
-    @PostMapping(value = "/internal/history", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Map<String, Object>> addHistory(@RequestBody JsonNode body) {
-        try {
-            history.add(body.path("command").asText(""), body.path("folder").asText(null));
-            return history();
-        } catch (IOException failure) {
-            return error(400, failure.getMessage());
-        }
-    }
-
     @DeleteMapping("/internal/history")
     ResponseEntity<Map<String, Object>> clearHistory() {
         try {

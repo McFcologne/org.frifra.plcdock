@@ -65,12 +65,6 @@ final class CommandHistory {
         return entries;
     }
 
-    /** Adds a command and writes the file at once (the console's own call). */
-    void add(String command, String folder) throws IOException {
-        record(command, folder, null, null);
-        write();
-    }
-
     /**
      * Enters a command that reached the server. The file is written a moment later, once for a burst of commands.
      * {@code source} is the caller, {@code client} the ID of a web console (null for any other caller).

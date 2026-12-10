@@ -87,10 +87,11 @@ class CommandHistoryTest {
     }
 
     @Test
-    void theFileIsWrittenAtOnceByAddAndReadAgain(@TempDir Path directory) throws Exception {
+    void theFileIsWrittenAtShutdownAndReadAgain(@TempDir Path directory) throws Exception {
         CommandHistory history = history(directory);
         history.record("show server", "keller", "10.0.0.1", null);
-        history.add("help", "keller");
+        history.record("help", "keller", null, null);
+        history.stop();
         var again = history(directory).list();
         assertEquals(2, again.size());
         assertEquals("help", again.get(0).command());
