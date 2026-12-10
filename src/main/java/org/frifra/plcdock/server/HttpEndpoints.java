@@ -874,7 +874,8 @@ final class HttpEndpoints {
                                                             String verb, java.util.function.Function<String, Object> shape) {
         try {
             String text = polls.get(adapter, kind, Integer.parseInt(netId), 0, interval,
-                    () -> commands.execute(adapter, verb, List.of(netId)));
+                    // a poll runs every few hundred milliseconds: quiet, so it fills neither the live log nor the history
+                    () -> commands.execute(adapter, verb + " " + netId, true));
             return text.startsWith("ERROR ") ? failure(text) : okResult(shape.apply(text));
         } catch (IOException | RuntimeException failure) {
             return error(502, String.valueOf(failure.getMessage()));

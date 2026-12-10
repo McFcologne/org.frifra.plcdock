@@ -393,7 +393,6 @@ window.addEventListener('DOMContentLoaded', () => {
 // The server log is the only source of commands and answers: what this console sends comes back through it, like
 // the commands of other callers (Homey, scripts). Its own lines are marked with a bar; the server tags them with
 // this id (header X-Console-Client).
-const CONSOLE_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
 const LOG_LIMIT = 2000;
 
 function addLogRow(entry) {
@@ -927,6 +926,9 @@ function loadHistoryLater() {
 }
 
 // Entries of this console, and old ones from before the server recorded the caller
+function visibleHistory() {
+  return historyLocalOnly ? cmdHistory.filter(historyIsLocal) : cmdHistory;
+}
 let historyLocalOnly = false;
 try { historyLocalOnly = localStorage.getItem('plcdock-history-local') === '1'; } catch (e) { /* storage unavailable */ }
 function historyIsLocal(entry) {
@@ -1049,15 +1051,16 @@ document.getElementById('cmd-input').addEventListener('keydown', e => {
 
   if (e.key === 'ArrowUp') {
     e.preventDefault();
-    if (histIdx < cmdHistory.length - 1) histIdx++;
-    document.getElementById('cmd-input').value = cmdHistory[histIdx]?.command || '';
+    const list = visibleHistory();
+    if (histIdx < list.length - 1) histIdx++;
+    document.getElementById('cmd-input').value = list[histIdx]?.command || '';
     return;
   }
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     if (histIdx > 0) histIdx--;
     else { histIdx = -1; document.getElementById('cmd-input').value = ''; return; }
-    document.getElementById('cmd-input').value = cmdHistory[histIdx]?.command || '';
+    document.getElementById('cmd-input').value = visibleHistory()[histIdx]?.command || '';
     return;
   }
 

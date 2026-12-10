@@ -33,6 +33,8 @@ final class SourceFilter extends OncePerRequestFilter {
         if (console != null && console.matches("[A-Za-z0-9-]{1,40}")) {
             ActivityLog.CLIENT.set(console);
         }
+        // Only a convenience of the web console, not a protection: any signed-in caller may send it, and then its
+        // commands stay out of the history (the live log shows them anyway).
         if ("1".equals(request.getHeader("X-Console-Silent"))) {
             ActivityLog.SILENT.set(true);
         }

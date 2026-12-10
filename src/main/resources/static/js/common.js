@@ -183,10 +183,16 @@ function cookie(name) {
   return match ? decodeURIComponent(match[1]) : '';
 }
 
+// The ID of this page: the server tags the commands of this console with it (header X-Console-Client), so the live
+// log and the command history can tell them from those of other callers.
+const CONSOLE_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+
 function apiFetch(url, options = {}) {
   options.credentials = 'same-origin';
-  options.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': cookie('XSRF-TOKEN') },
-    options.headers || {});
+  // A read of the page (a GET other than a typed command) is a background read: it stays out of the command history.
+  const background = (options.method || 'GET').toUpperCase() === 'GET' && !String(url).includes('/easy.cmd');
+  options.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': cookie('XSRF-TOKEN'),
+    'X-Console-Client': CONSOLE_ID }, background ? { 'X-Console-Silent': '1' } : {}, options.headers || {});
   requestsOpen++;
   return fetch(url, options).then(response => {
     requestsOpen--;

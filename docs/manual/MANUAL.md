@@ -130,7 +130,7 @@ Everything PlcDock keeps lives in the data directory, by default `docker.data/` 
 | Path in `/data` | Content |
 | --- | --- |
 | `plcdock-settings.json` | The PLCs, the administrator, the API account, the IP whitelist, marker names and imported projects; passwords only as hashes |
-| `plcdock-history.json` | The last 200 commands that reached the server (console, REST API, `easy.cmd`) |
+| `plcdock-history.json` | The last 200 commands that reached the server (console, REST API, `easy.cmd`, Telnet) with the address of the caller, written a moment after a change |
 | `logs/` | `plcdock.log`, rolled daily and at 10 MB, kept 30 days |
 | `probe/` | The vendor DLL of the DLL probe, only when you use it |
 

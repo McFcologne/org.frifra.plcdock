@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -30,8 +31,9 @@ final class CommandHistory {
 
     private final ObjectMapper mapper;
     private final Path file;
-    private List<Entry> entries = List.of();
+    private volatile List<Entry> entries = List.of();
     private boolean flushPending;
+    private final Object fileLock = new Object();
     private final ScheduledExecutorService flusher = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread thread = new Thread(task, "plcdock-history");
         thread.setDaemon(true);
@@ -64,7 +66,7 @@ final class CommandHistory {
     }
 
     /** Adds a command and writes the file at once (the console's own call). */
-    synchronized void add(String command, String folder) throws IOException {
+    void add(String command, String folder) throws IOException {
         record(command, folder, null, null);
         write();
     }
@@ -81,22 +83,31 @@ final class CommandHistory {
         String where = folder == null ? null : folder;
         List<Entry> updated = new ArrayList<>(entries);
         updated.removeIf(entry -> entry.command().equals(value) && Objects.equals(entry.folder(), where)
-                && Objects.equals(entry.client(), client));
+                && Objects.equals(entry.client(), client) && Objects.equals(entry.source(), source));
         updated.addFirst(new Entry(value, where, Instant.now().toString(), source, client));
         entries = List.copyOf(updated.subList(0, Math.min(LIMIT, updated.size())));
         if (!flushPending) {
             flushPending = true;
-            flusher.schedule(this::flushLater, 2, TimeUnit.SECONDS);
+            try {
+                flusher.schedule(this::flushLater, 2, TimeUnit.SECONDS);
+            } catch (RejectedExecutionException stopped) {
+                // shut down: stop() wrote the file, and a command must not fail because of the history
+                flushPending = false;
+            }
         }
     }
 
-    synchronized void clear() throws IOException {
-        entries = List.of();
+    void clear() throws IOException {
+        synchronized (this) {
+            entries = List.of();
+        }
         write();
     }
 
-    private synchronized void flushLater() {
-        flushPending = false;
+    private void flushLater() {
+        synchronized (this) {
+            flushPending = false;
+        }
         try {
             write();
         } catch (IOException ignored) {
@@ -105,8 +116,10 @@ final class CommandHistory {
     }
 
     @PreDestroy
-    synchronized void stop() {
-        flusher.shutdown();
+    void stop() {
+        synchronized (this) {
+            flusher.shutdown();
+        }
         try {
             write();
         } catch (IOException ignored) {
@@ -114,9 +127,12 @@ final class CommandHistory {
         }
     }
 
+    /** Writes the current list; the disk is touched outside the lock of the list, so a slow disk does not hold up commands. */
     private void write() throws IOException {
-        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-        mapper.writeValue(temporary.toFile(), entries);
-        Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        synchronized (fileLock) {
+            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            mapper.writeValue(temporary.toFile(), entries);
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }

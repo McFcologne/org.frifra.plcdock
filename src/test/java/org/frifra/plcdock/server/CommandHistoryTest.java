@@ -58,13 +58,23 @@ class CommandHistoryTest {
     }
 
     @Test
-    void theSameCommandOfTwoCallersIsKeptTwiceAndOfOneCallerOnce(@TempDir Path directory) {
+    void theSameCommandIsKeptOncePerCaller(@TempDir Path directory) {
         CommandHistory history = history(directory);
         history.record("show server", "keller", "10.0.0.1", null);
         history.record("show server", "keller", "10.0.0.1", null);
-        history.record("show server", "keller", null, "console-1");
-        assertEquals(2, history.list().size());
+        history.record("show server", "keller", "10.0.0.2", null);
+        history.record("show server", "keller", "10.0.0.1", "console-1");
+        assertEquals(3, history.list().size());
         assertEquals("console-1", history.list().get(0).client());
+        assertEquals("10.0.0.2", history.list().get(1).source());
+    }
+
+    @Test
+    void aCommandAfterShutdownIsNotLost(@TempDir Path directory) {
+        CommandHistory history = history(directory);
+        history.stop();
+        history.record("show server", "keller", "10.0.0.1", null);
+        assertEquals(1, history.list().size());
     }
 
     @Test

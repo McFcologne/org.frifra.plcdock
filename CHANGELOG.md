@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Console: the history lists every command that reaches the server, also those of the REST API, `easy.cmd` and other consoles (the log already showed them). A button above the history shows only the commands of this console; the hover text of an entry names the caller. The history keeps the last 200 commands.
 
