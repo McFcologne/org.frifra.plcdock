@@ -976,13 +976,6 @@ async function clearHistory() {
 }
 
 const namesRequested = new Set();
-function historyAge(timestamp, now) {
-  const minutes = Math.max(0, Math.round((now - timestamp) / 60000));
-  if (minutes < 1) return t('now');
-  if (minutes < 60) return t('{0} min', minutes);
-  return t('{0} h', Math.floor(minutes / 60));
-}
-
 function historyDay(timestamp, now) {
   const day = new Date(timestamp).setHours(0, 0, 0, 0);
   const today = new Date(now).setHours(0, 0, 0, 0);
@@ -1028,7 +1021,7 @@ function renderHistory() {
     time.className = 'hist-time';
     if (valid) {
       time.dateTime = entry.timestamp;
-      time.textContent = day === t('Today') ? historyAge(timestamp, now) : clockFormat.format(timestamp);
+      time.textContent = clockFormat.format(timestamp);
     }
     li.append(time);
     li._entry = entry;

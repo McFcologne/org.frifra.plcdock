@@ -185,7 +185,17 @@ function cookie(name) {
 
 // The ID of this page: the server tags the commands of this console with it (header X-Console-Client), so the live
 // log and the command history can tell them from those of other callers.
-const CONSOLE_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+// It stays the same when the page is reloaded (sessionStorage: one ID per browser tab), so the commands of this tab
+// are still its own afterwards and a repeated command replaces its entry in the history.
+const CONSOLE_ID = (() => {
+  try {
+    const kept = sessionStorage.getItem('plcdock-console-id');
+    if (kept) return kept;
+  } catch (e) { /* storage unavailable: the ID lasts until the page is reloaded */ }
+  const id = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
+  try { sessionStorage.setItem('plcdock-console-id', id); } catch (e) { /* see above */ }
+  return id;
+})();
 
 function apiFetch(url, options = {}) {
   options.credentials = 'same-origin';

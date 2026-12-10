@@ -70,6 +70,15 @@ class CommandHistoryTest {
     }
 
     @Test
+    void anEntryFromBeforeCallersWereRecordedIsReplaced(@TempDir Path directory) {
+        CommandHistory history = history(directory);
+        history.record("run_macro flurlicht-an", "keller", null, null);
+        history.record("run_macro flurlicht-an", "keller", "10.0.0.1", "console-1");
+        assertEquals(1, history.list().size());
+        assertEquals("console-1", history.list().get(0).client());
+    }
+
+    @Test
     void aCommandAfterShutdownIsNotLost(@TempDir Path directory) {
         CommandHistory history = history(directory);
         history.stop();

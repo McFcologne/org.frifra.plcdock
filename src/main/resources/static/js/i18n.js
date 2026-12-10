@@ -36,7 +36,7 @@ const DE = {
   '{0} marker names imported': '{0} Merkernamen importiert', '{0} saved marker names': '{0} gespeicherte Merkernamen',
   'Loading marker names ...': 'Merkernamen werden geladen …', 'No saved marker names': 'Keine gespeicherten Merkernamen',
   'Could not load marker names': 'Merkernamen konnten nicht geladen werden', 'Could not import marker names': 'Merkernamen konnten nicht importiert werden',
-  'Default': 'Standard', 'Today': 'Heute', 'Yesterday': 'Gestern', 'now': 'jetzt', '{0} min': '{0} min', '{0} h': '{0} h',
+  'Default': 'Standard', 'Today': 'Heute', 'Yesterday': 'Gestern',
   'Connection {0} is no longer set up': 'Steuerung {0} ist nicht mehr eingerichtet',
   'Original connection unknown': 'Ursprüngliche Verbindung unbekannt', 'Run on {0}': 'Auf {0} ausführen',
   'Original connection {0} is no longer available': 'Ursprüngliche Verbindung {0} ist nicht mehr verfügbar',

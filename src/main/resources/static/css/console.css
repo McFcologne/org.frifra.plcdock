@@ -62,7 +62,7 @@
 .rp-section.active { display: flex; }
 .rp-tools { display: flex; align-items: center; justify-content: space-between; padding: .5rem .8rem; color: var(--dim); font-size: .75rem; border-bottom: 1px solid var(--border); }
 .rp-tools label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
-#history-list { flex: 1; overflow-y: auto; list-style: none; font-family: var(--mono); font-size: .76rem; padding: .4rem 0; }
+#history-list { flex: 1; overflow-y: auto; list-style: none; font-family: var(--mono); font-size: .76rem; padding: 0 0 .4rem; }
 .log-row { display: block; white-space: pre-wrap; word-break: break-word; padding-left: .6rem; border-left: 3px solid transparent; }
 .log-row .t, .log-row .s { color: var(--dim); margin-right: .5rem; }
 .log-row .f { color: var(--warn); margin-right: .5rem; }

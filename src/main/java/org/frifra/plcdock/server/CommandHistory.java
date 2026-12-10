@@ -82,8 +82,10 @@ final class CommandHistory {
         }
         String where = folder == null ? null : folder;
         List<Entry> updated = new ArrayList<>(entries);
+        // the same command of the same caller is kept once; an entry from before the callers were recorded counts as the same
         updated.removeIf(entry -> entry.command().equals(value) && Objects.equals(entry.folder(), where)
-                && Objects.equals(entry.client(), client) && Objects.equals(entry.source(), source));
+                && (Objects.equals(entry.client(), client) && Objects.equals(entry.source(), source)
+                || entry.client() == null && entry.source() == null));
         updated.addFirst(new Entry(value, where, Instant.now().toString(), source, client));
         entries = List.copyOf(updated.subList(0, Math.min(LIMIT, updated.size())));
         if (!flushPending) {
