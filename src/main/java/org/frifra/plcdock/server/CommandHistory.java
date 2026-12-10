@@ -2,6 +2,7 @@ package org.frifra.plcdock.server;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -12,17 +13,32 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
-/** Console input history, kept on the server in {@code plcdock-history.json}, newest entry first. */
+/**
+ * Command history, kept on the server in {@code plcdock-history.json}, newest entry first. Every command that reaches the
+ * server is entered here (console, REST API, {@code easy.cmd}, SSH console), with the caller and, for the web console, its
+ * own ID, so that a console can show only its own commands.
+ */
 @Service
 final class CommandHistory {
-    private static final int LIMIT = 80;
+    private static final int LIMIT = 200;
 
-    record Entry(String command, String folder, String timestamp) {}
+    record Entry(String command, String folder, String timestamp, String source, String client) {}
 
     private final ObjectMapper mapper;
     private final Path file;
-    private List<Entry> entries = List.of();
+    private volatile List<Entry> entries = List.of();
+    private boolean flushPending;
+    private final Object fileLock = new Object();
+    private final ScheduledExecutorService flusher = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "plcdock-history");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     CommandHistory(ObjectMapper mapper, SettingsStore settings) {
         this.mapper = mapper;
@@ -32,10 +48,10 @@ final class CommandHistory {
                 List<Entry> loaded = new ArrayList<>();
                 for (JsonNode row : mapper.readTree(file.toFile())) {
                     if (row.isTextual()) {
-                        loaded.add(new Entry(row.asText(), null, null));
+                        loaded.add(new Entry(row.asText(), null, null, null, null));
                     } else if (row.path("command").isTextual()) {
                         loaded.add(new Entry(row.path("command").asText(), row.path("folder").asText(null),
-                                row.path("timestamp").asText(null)));
+                                row.path("timestamp").asText(null), row.path("source").asText(null), row.path("client").asText(null)));
                     }
                 }
                 entries = List.copyOf(loaded);
@@ -49,25 +65,70 @@ final class CommandHistory {
         return entries;
     }
 
-    synchronized void add(String command, String folder) throws IOException {
+    /**
+     * Enters a command that reached the server. The file is written a moment later, once for a burst of commands.
+     * {@code source} is the caller, {@code client} the ID of a web console (null for any other caller).
+     */
+    synchronized void record(String command, String folder, String source, String client) {
         String value = command == null ? "" : command.strip();
         if (value.isEmpty() || value.length() > 2000) {
             return;
         }
+        String where = folder == null ? null : folder;
         List<Entry> updated = new ArrayList<>(entries);
-        updated.removeIf(entry -> entry.command().equals(value) && Objects.equals(entry.folder(), folder));
-        updated.addFirst(new Entry(value, folder, Instant.now().toString()));
-        store(updated.subList(0, Math.min(LIMIT, updated.size())));
+        // the same command of the same caller is kept once; an entry from before the callers were recorded counts as the same
+        updated.removeIf(entry -> entry.command().equals(value) && Objects.equals(entry.folder(), where)
+                && (Objects.equals(entry.client(), client) && Objects.equals(entry.source(), source)
+                || entry.client() == null && entry.source() == null));
+        updated.addFirst(new Entry(value, where, Instant.now().toString(), source, client));
+        entries = List.copyOf(updated.subList(0, Math.min(LIMIT, updated.size())));
+        if (!flushPending) {
+            flushPending = true;
+            try {
+                flusher.schedule(this::flushLater, 2, TimeUnit.SECONDS);
+            } catch (RejectedExecutionException stopped) {
+                // shut down: stop() wrote the file, and a command must not fail because of the history
+                flushPending = false;
+            }
+        }
     }
 
-    synchronized void clear() throws IOException {
-        store(List.of());
+    void clear() throws IOException {
+        synchronized (this) {
+            entries = List.of();
+        }
+        write();
     }
 
-    private void store(List<Entry> updated) throws IOException {
-        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-        mapper.writeValue(temporary.toFile(), updated);
-        Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-        entries = List.copyOf(updated);
+    private void flushLater() {
+        synchronized (this) {
+            flushPending = false;
+        }
+        try {
+            write();
+        } catch (IOException ignored) {
+            // The history is a convenience; the next command writes it again.
+        }
+    }
+
+    @PreDestroy
+    void stop() {
+        synchronized (this) {
+            flusher.shutdown();
+        }
+        try {
+            write();
+        } catch (IOException ignored) {
+            // nothing more to do at shutdown
+        }
+    }
+
+    /** Writes the current list; the disk is touched outside the lock of the list, so a slow disk does not hold up commands. */
+    private void write() throws IOException {
+        synchronized (fileLock) {
+            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            mapper.writeValue(temporary.toFile(), entries);
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }

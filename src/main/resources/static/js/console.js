@@ -393,7 +393,6 @@ window.addEventListener('DOMContentLoaded', () => {
 // The server log is the only source of commands and answers: what this console sends comes back through it, like
 // the commands of other callers (Homey, scripts). Its own lines are marked with a bar; the server tags them with
 // this id (header X-Console-Client).
-const CONSOLE_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
 const LOG_LIMIT = 2000;
 
 function addLogRow(entry) {
@@ -462,6 +461,8 @@ async function pollLogOnce() {
     logDenied = false;
     const data = await r.json();
     (data.entries || []).forEach(entry => { logSeq = Math.max(logSeq, entry.seq); addLogRow(entry); });
+    // commands of other clients (REST, easy.cmd, other consoles) are in the history as well
+    if ((data.entries || []).some(entry => entry.kind === 'cmd' && entry.client !== CONSOLE_ID)) loadHistoryLater();
   } catch (e) {
     // server unreachable; the health poll shows it
   }
@@ -650,16 +651,13 @@ async function sendCmd() {
   else runCmd(cmd);
 }
 
-// Puts a command at the top of the history (also called for what runs outside the console, like a macro of the editor).
+// Puts a command at the top of the history at once. The server enters every command that reaches it on its own (also
+// those of other clients), so nothing is sent from here; the next reload of the history replaces this entry.
 function addToHistory(cmd, folder = cfg.folder) {
-  cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder);
-  cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString() });
-  if (cmdHistory.length > 80) cmdHistory.pop();
+  cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder || entry.client !== CONSOLE_ID);
+  cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString(), client: CONSOLE_ID });
+  if (cmdHistory.length > 200) cmdHistory.pop();
   renderHistory();
-  apiFetch(cfg.url + '/internal/history', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ command: cmd, folder }),
-  }).catch(() => { /* history is a convenience only */ });
 }
 
 async function runCmd(cmd, recordHistory = true, fromSidebar = false, folder = cfg.folder) {
@@ -679,7 +677,7 @@ async function runCmd(cmd, recordHistory = true, fromSidebar = false, folder = c
   try {
     const res = await apiFetch(base(folder) + '/easy.cmd?' + encodeURIComponent(cmd), {
       credentials: 'include',
-      headers: { 'X-Console-Client': CONSOLE_ID },
+      headers: recordHistory ? { 'X-Console-Client': CONSOLE_ID } : { 'X-Console-Client': CONSOLE_ID, 'X-Console-Silent': '1' },
       signal: AbortSignal.timeout(8000)
     });
 
@@ -913,13 +911,38 @@ async function loadHistory() {
     const r = await apiFetch(cfg.url + '/internal/history');
     if (r.ok) {
       const history = await r.json();
-      cmdHistory = history.entries || (history.commands || []).map(command => ({ command }));
+      const loaded = history.entries || (history.commands || []).map(command => ({ command }));
+      if (JSON.stringify(loaded) === JSON.stringify(cmdHistory)) return;
+      // the hover card of an entry stays: draw the new list a moment later
+      if (tipTarget) { loadHistoryLater(); return; }
+      cmdHistory = loaded;
       renderHistory();
       [...new Set(cmdHistory.map(entry => entry.folder || ''))].forEach(refreshMarkerCache);
     }
   } catch (e) { /* not signed in or offline: the history stays empty */ }
 }
 document.addEventListener('DOMContentLoaded', loadHistory);
+
+let historyReloadTimer = null;
+function loadHistoryLater() {
+  if (historyReloadTimer) return;
+  historyReloadTimer = setTimeout(() => { historyReloadTimer = null; loadHistory(); }, 1500);
+}
+
+// Entries of this console, and old ones from before the server recorded the caller
+function visibleHistory() {
+  return historyLocalOnly ? cmdHistory.filter(historyIsLocal) : cmdHistory;
+}
+let historyLocalOnly = false;
+try { historyLocalOnly = localStorage.getItem('plcdock-history-local') === '1'; } catch (e) { /* storage unavailable */ }
+function historyIsLocal(entry) {
+  return entry.client === CONSOLE_ID || (!entry.client && !entry.source);
+}
+function toggleHistoryLocal() {
+  historyLocalOnly = !historyLocalOnly;
+  try { localStorage.setItem('plcdock-history-local', historyLocalOnly ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+  renderHistory(false);
+}
 
 async function replayHistory(entry, button) {
   if (entry.folder == null) return;
@@ -957,13 +980,6 @@ async function clearHistory() {
 }
 
 const namesRequested = new Set();
-function historyAge(timestamp, now) {
-  const minutes = Math.max(0, Math.round((now - timestamp) / 60000));
-  if (minutes < 1) return t('now');
-  if (minutes < 60) return t('{0} min', minutes);
-  return t('{0} h', Math.floor(minutes / 60));
-}
-
 function historyDay(timestamp, now) {
   const day = new Date(timestamp).setHours(0, 0, 0, 0);
   const today = new Date(now).setHours(0, 0, 0, 0);
@@ -972,8 +988,11 @@ function historyDay(timestamp, now) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(timestamp);
 }
 
-function renderHistory() {
+function renderHistory(keepPosition = true) {
   const ul = document.getElementById('history-list');
+  // Entries are added at the top. Whoever has scrolled down keeps the rows in view, at the top the new entry shows.
+  const scrolled = keepPosition ? ul.scrollTop : 0;
+  const height = ul.scrollHeight;
   ul.replaceChildren();
   const fullFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
   const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
@@ -982,8 +1001,11 @@ function renderHistory() {
   new Set(cmdHistory.map(entry => entry.folder || '')).forEach(folder => {
     if (!markerCaches[folder] && !namesRequested.has(folder)) { namesRequested.add(folder); refreshMarkerCache(folder); }
   });
+  const button = document.getElementById('hist-local');
+  button.classList.toggle('active', historyLocalOnly);
+  button.setAttribute('aria-pressed', String(historyLocalOnly));
   let lastDay = null;
-  cmdHistory.forEach(entry => {
+  cmdHistory.filter(entry => !historyLocalOnly || historyIsLocal(entry)).forEach(entry => {
     const timestamp = Date.parse(entry.timestamp);
     const valid = Number.isFinite(timestamp);
     const day = valid ? historyDay(timestamp, now) : '';
@@ -1006,13 +1028,14 @@ function renderHistory() {
     time.className = 'hist-time';
     if (valid) {
       time.dateTime = entry.timestamp;
-      time.textContent = day === t('Today') ? historyAge(timestamp, now) : clockFormat.format(timestamp);
+      time.textContent = clockFormat.format(timestamp);
     }
     li.append(time);
     li._entry = entry;
     li.dataset.cmd = entry.command;
     li.dataset.folder = entry.folder || '';
-    li.dataset.note = gone ? t('Connection {0} is no longer set up', folderLabel(entry)) : t('Click to reuse the command');
+    li.dataset.note = gone ? t('Connection {0} is no longer set up', folderLabel(entry))
+      : (entry.source && !historyIsLocal(entry) ? t('From {0}', entry.source) + ' · ' : '') + t('Click to reuse the command');
     if (valid) li.dataset.when = fullFormat.format(timestamp);
     li.onclick = () => {
       input.value = entry.command;
@@ -1020,6 +1043,7 @@ function renderHistory() {
     };
     ul.appendChild(li);
   });
+  if (scrolled > 0) ul.scrollTop = scrolled + ul.scrollHeight - height;
 }
 setInterval(() => { if (!tipTarget) renderHistory(); }, 60000);
 
@@ -1028,15 +1052,16 @@ document.getElementById('cmd-input').addEventListener('keydown', e => {
 
   if (e.key === 'ArrowUp') {
     e.preventDefault();
-    if (histIdx < cmdHistory.length - 1) histIdx++;
-    document.getElementById('cmd-input').value = cmdHistory[histIdx]?.command || '';
+    const list = visibleHistory();
+    if (histIdx < list.length - 1) histIdx++;
+    document.getElementById('cmd-input').value = list[histIdx]?.command || '';
     return;
   }
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     if (histIdx > 0) histIdx--;
     else { histIdx = -1; document.getElementById('cmd-input').value = ''; return; }
-    document.getElementById('cmd-input').value = cmdHistory[histIdx]?.command || '';
+    document.getElementById('cmd-input').value = visibleHistory()[histIdx]?.command || '';
     return;
   }
 

@@ -62,7 +62,7 @@
 .rp-section.active { display: flex; }
 .rp-tools { display: flex; align-items: center; justify-content: space-between; padding: .5rem .8rem; color: var(--dim); font-size: .75rem; border-bottom: 1px solid var(--border); }
 .rp-tools label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
-#history-list { flex: 1; overflow-y: auto; list-style: none; font-family: var(--mono); font-size: .76rem; padding: .4rem 0; }
+#history-list { flex: 1; overflow-y: auto; list-style: none; font-family: var(--mono); font-size: .76rem; padding: 0 0 .4rem; }
 .log-row { display: block; white-space: pre-wrap; word-break: break-word; padding-left: .6rem; border-left: 3px solid transparent; }
 .log-row .t, .log-row .s { color: var(--dim); margin-right: .5rem; }
 .log-row .f { color: var(--warn); margin-right: .5rem; }
@@ -79,7 +79,10 @@
 #console-panel:fullscreen #output { font-size: .9rem; }
 #history-list li { display: flex; align-items: center; gap: .55rem; padding: .3rem .8rem .3rem calc(.8rem - 3px); border-left: 3px solid transparent; cursor: pointer; }
 .hist-time { color: var(--dim); font-size: .68rem; flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
-.hist-day { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .5rem; padding: .3rem .8rem; background: var(--surface2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+/* No top border: the pane head already has a bottom border, and a different offset for the first day makes the line jump while scrolling.
+   will-change keeps the sticky bar on its own layer so the compositor holds it in place while scrolling (otherwise it lags a frame and the rows
+   show above it); the shadow paints the bar colour two pixels upwards for the rounding at fractional positions. */
+.hist-day { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .5rem; padding: .3rem .8rem; background: var(--surface2); border-bottom: 1px solid var(--border); will-change: transform; box-shadow: 0 -2px 0 var(--surface2);
   color: var(--dim); font-size: .68rem; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; cursor: default; }
 #history-list li.hist-day:hover { background: var(--surface2); border-left-color: transparent; }
 #history-list li.gone .hist-command { opacity: .5; }
@@ -530,3 +533,4 @@
 .mc-list li.mc-slot, .mc-list li.mc-slot:hover { padding: .6rem .8rem .2rem; cursor: default; border-left-color: var(--accent); background: var(--surface); }
 
 #target-bar.no-follow .follow, #target-bar.no-full #console-full { display: none; }
+.history-head .icon-btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

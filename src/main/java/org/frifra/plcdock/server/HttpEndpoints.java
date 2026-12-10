@@ -231,16 +231,6 @@ final class HttpEndpoints {
                 "commands", entries.stream().map(CommandHistory.Entry::command).toList()));
     }
 
-    @PostMapping(value = "/internal/history", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Map<String, Object>> addHistory(@RequestBody JsonNode body) {
-        try {
-            history.add(body.path("command").asText(""), body.path("folder").asText(null));
-            return history();
-        } catch (IOException failure) {
-            return error(400, failure.getMessage());
-        }
-    }
-
     @DeleteMapping("/internal/history")
     ResponseEntity<Map<String, Object>> clearHistory() {
         try {
@@ -874,7 +864,8 @@ final class HttpEndpoints {
                                                             String verb, java.util.function.Function<String, Object> shape) {
         try {
             String text = polls.get(adapter, kind, Integer.parseInt(netId), 0, interval,
-                    () -> commands.execute(adapter, verb, List.of(netId)));
+                    // a poll runs every few hundred milliseconds: quiet, so it fills neither the live log nor the history
+                    () -> commands.execute(adapter, verb + " " + netId, true));
             return text.startsWith("ERROR ") ? failure(text) : okResult(shape.apply(text));
         } catch (IOException | RuntimeException failure) {
             return error(502, String.valueOf(failure.getMessage()));
