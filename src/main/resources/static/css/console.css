@@ -522,6 +522,10 @@
   .mc-library { border-right: 0; border-bottom: 1px solid var(--border); }
   .mc-list { overflow: visible; }
   .mc-inline .mc-main { display: none; }
+  /* only icons in the top bar; the text stays for screen readers and in the tooltip */
+  .mc-actions .btn { position: relative; }
+  .mc-actions .mc-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mc-actions .btn.armed .mc-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 }
 .mc-list li.mc-slot, .mc-list li.mc-slot:hover { padding: .6rem .8rem .2rem; cursor: default; border-left-color: var(--accent); background: var(--surface); }
 

@@ -126,11 +126,11 @@
             <span id="mc-status" class="mc-status" role="status"></span>
             <span id="mc-actions" class="mc-actions" hidden>
               <span id="mc-dirty" class="mc-dirty" hidden>unsaved</span>
-              <button class="btn icon primary" type="button" id="mc-save" data-icon="save" onclick="macroSave()">Save</button>
-              <button class="btn icon" type="button" id="mc-test" data-icon="check" onclick="macroExecute(true)" title="Reads only and reports what would happen">Test run</button>
-              <button class="btn icon" type="button" id="mc-exec" data-icon="play" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC">Run</button>
-              <button class="btn icon" type="button" id="mc-copy" data-icon="copy" onclick="macroDuplicate()" title="Copy this macro under a new name">Duplicate</button>
-              <button class="btn icon danger" type="button" id="mc-delete" data-icon="trash" onclick="macroDelete()">Delete</button>
+              <button class="btn icon primary" type="button" id="mc-save" data-icon="save" onclick="macroSave()" title="Save"><span class="mc-label">Save</span></button>
+              <button class="btn icon" type="button" id="mc-test" data-icon="check" onclick="macroExecute(true)" title="Reads only and reports what would happen"><span class="mc-label">Test run</span></button>
+              <button class="btn icon" type="button" id="mc-exec" data-icon="play" onclick="macroExecute(false)" title="Runs the macro and writes to the PLC"><span class="mc-label">Run</span></button>
+              <button class="btn icon" type="button" id="mc-copy" data-icon="copy" onclick="macroDuplicate()" title="Copy this macro under a new name"><span class="mc-label">Duplicate</span></button>
+              <button class="btn icon danger" type="button" id="mc-delete" data-icon="trash" onclick="macroDelete()" title="Delete"><span class="mc-label">Delete</span></button>
             </span>
           </div>
           <div class="mc-body" id="mc-body">

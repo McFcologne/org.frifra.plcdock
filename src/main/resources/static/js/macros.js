@@ -523,7 +523,9 @@ function macroUpdateButtons() {
   document.getElementById('mc-test').disabled = !saved;
   document.getElementById('mc-exec').disabled = !saved;
   document.getElementById('mc-delete').disabled = !macroOriginalId;
-  document.getElementById('mc-delete').textContent = macroDeleteArmed ? t('Really delete?') : t('Delete');
+  const remove = document.getElementById('mc-delete');
+  remove.querySelector('.mc-label').textContent = macroDeleteArmed ? t('Really delete?') : t('Delete');
+  remove.classList.toggle('armed', macroDeleteArmed); // the question stays readable when the buttons show icons only
   document.getElementById('mc-dirty').hidden = !macroDirty;
 }
 
