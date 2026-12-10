@@ -41,6 +41,13 @@ push to main / release/**, pull request  ──▶  GitHub Actions: Verify PlcDo
   image and leaves its release alone.
 - Without Docker Hub secrets the image goes to ghcr.io only.
 
+## Before the tag
+
+1. `mvn verify` is green on the release branch.
+2. Run the documentation: `scripts/docs.sh` (IntelliJ: *PlcDock documentation update*). It takes the pictures of the manual again into `docs/manual/images`; commit them. A full Docker build does not do this: it makes the pictures only inside the image, never in the repository.
+3. `CHANGELOG.md`: `## Unreleased` becomes `## <version>`.
+4. Merge the release branch, then create the tag on `main`.
+
 ## Repository settings
 
 | Setting | Value |
