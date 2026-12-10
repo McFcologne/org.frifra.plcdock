@@ -462,6 +462,8 @@ async function pollLogOnce() {
     logDenied = false;
     const data = await r.json();
     (data.entries || []).forEach(entry => { logSeq = Math.max(logSeq, entry.seq); addLogRow(entry); });
+    // commands of other clients (REST, easy.cmd, other consoles) are in the history as well
+    if ((data.entries || []).some(entry => entry.kind === 'cmd' && entry.client !== CONSOLE_ID)) loadHistoryLater();
   } catch (e) {
     // server unreachable; the health poll shows it
   }
@@ -650,16 +652,13 @@ async function sendCmd() {
   else runCmd(cmd);
 }
 
-// Puts a command at the top of the history (also called for what runs outside the console, like a macro of the editor).
+// Puts a command at the top of the history at once. The server enters every command that reaches it on its own (also
+// those of other clients), so nothing is sent from here; the next reload of the history replaces this entry.
 function addToHistory(cmd, folder = cfg.folder) {
-  cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder);
-  cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString() });
-  if (cmdHistory.length > 80) cmdHistory.pop();
+  cmdHistory = cmdHistory.filter(entry => entry.command !== cmd || entry.folder !== folder || entry.client !== CONSOLE_ID);
+  cmdHistory.unshift({ command: cmd, folder, timestamp: new Date().toISOString(), client: CONSOLE_ID });
+  if (cmdHistory.length > 200) cmdHistory.pop();
   renderHistory();
-  apiFetch(cfg.url + '/internal/history', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ command: cmd, folder }),
-  }).catch(() => { /* history is a convenience only */ });
 }
 
 async function runCmd(cmd, recordHistory = true, fromSidebar = false, folder = cfg.folder) {
@@ -679,7 +678,7 @@ async function runCmd(cmd, recordHistory = true, fromSidebar = false, folder = c
   try {
     const res = await apiFetch(base(folder) + '/easy.cmd?' + encodeURIComponent(cmd), {
       credentials: 'include',
-      headers: { 'X-Console-Client': CONSOLE_ID },
+      headers: recordHistory ? { 'X-Console-Client': CONSOLE_ID } : { 'X-Console-Client': CONSOLE_ID, 'X-Console-Silent': '1' },
       signal: AbortSignal.timeout(8000)
     });
 
@@ -921,6 +920,24 @@ async function loadHistory() {
 }
 document.addEventListener('DOMContentLoaded', loadHistory);
 
+let historyReloadTimer = null;
+function loadHistoryLater() {
+  if (historyReloadTimer) return;
+  historyReloadTimer = setTimeout(() => { historyReloadTimer = null; loadHistory(); }, 1500);
+}
+
+// Entries of this console, and old ones from before the server recorded the caller
+let historyLocalOnly = false;
+try { historyLocalOnly = localStorage.getItem('plcdock-history-local') === '1'; } catch (e) { /* storage unavailable */ }
+function historyIsLocal(entry) {
+  return entry.client === CONSOLE_ID || (!entry.client && !entry.source);
+}
+function toggleHistoryLocal() {
+  historyLocalOnly = !historyLocalOnly;
+  try { localStorage.setItem('plcdock-history-local', historyLocalOnly ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+  renderHistory();
+}
+
 async function replayHistory(entry, button) {
   if (entry.folder == null) return;
   button.disabled = true;
@@ -982,8 +999,11 @@ function renderHistory() {
   new Set(cmdHistory.map(entry => entry.folder || '')).forEach(folder => {
     if (!markerCaches[folder] && !namesRequested.has(folder)) { namesRequested.add(folder); refreshMarkerCache(folder); }
   });
+  const button = document.getElementById('hist-local');
+  button.classList.toggle('active', historyLocalOnly);
+  button.setAttribute('aria-pressed', String(historyLocalOnly));
   let lastDay = null;
-  cmdHistory.forEach(entry => {
+  cmdHistory.filter(entry => !historyLocalOnly || historyIsLocal(entry)).forEach(entry => {
     const timestamp = Date.parse(entry.timestamp);
     const valid = Number.isFinite(timestamp);
     const day = valid ? historyDay(timestamp, now) : '';
@@ -1012,7 +1032,8 @@ function renderHistory() {
     li._entry = entry;
     li.dataset.cmd = entry.command;
     li.dataset.folder = entry.folder || '';
-    li.dataset.note = gone ? t('Connection {0} is no longer set up', folderLabel(entry)) : t('Click to reuse the command');
+    li.dataset.note = gone ? t('Connection {0} is no longer set up', folderLabel(entry))
+      : (entry.source && !historyIsLocal(entry) ? t('From {0}', entry.source) + ' · ' : '') + t('Click to reuse the command');
     if (valid) li.dataset.when = fullFormat.format(timestamp);
     li.onclick = () => {
       input.value = entry.command;

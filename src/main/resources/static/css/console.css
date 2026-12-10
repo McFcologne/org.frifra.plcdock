@@ -530,3 +530,4 @@
 .mc-list li.mc-slot, .mc-list li.mc-slot:hover { padding: .6rem .8rem .2rem; cursor: default; border-left-color: var(--accent); background: var(--surface); }
 
 #target-bar.no-follow .follow, #target-bar.no-full #console-full { display: none; }
+.history-head .icon-btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

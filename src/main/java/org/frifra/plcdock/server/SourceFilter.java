@@ -33,11 +33,15 @@ final class SourceFilter extends OncePerRequestFilter {
         if (console != null && console.matches("[A-Za-z0-9-]{1,40}")) {
             ActivityLog.CLIENT.set(console);
         }
+        if ("1".equals(request.getHeader("X-Console-Silent"))) {
+            ActivityLog.SILENT.set(true);
+        }
         try {
             chain.doFilter(request, response);
         } finally {
             ActivityLog.SOURCE.remove();
             ActivityLog.CLIENT.remove();
+            ActivityLog.SILENT.remove();
         }
     }
 }

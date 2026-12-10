@@ -2,6 +2,7 @@ package org.frifra.plcdock.server;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalTime;
@@ -23,10 +24,19 @@ final class ActivityLog {
     /** Console that sent the request being handled on this thread (header {@code X-Console-Client}), empty for other callers. */
     static final ThreadLocal<String> CLIENT = new ThreadLocal<>();
 
+    /** The request being handled on this thread must not enter the command history (a background read of the console). */
+    static final ThreadLocal<Boolean> SILENT = new ThreadLocal<>();
+
     record Entry(long seq, String time, String folder, String source, String kind, String text, String client) {}
 
     private final Deque<Entry> entries = new ArrayDeque<>();
     private long sequence;
+    private CommandHistory history;
+
+    @Autowired
+    void history(CommandHistory history) {
+        this.history = history;
+    }
 
     synchronized void add(String folder, String kind, String text) {
         if (entries.size() == LIMIT) {
@@ -41,6 +51,10 @@ final class ActivityLog {
         String client = CLIENT.get();
         entries.addLast(new Entry(++sequence, LocalTime.now().format(TIME), folder, source == null ? "" : source,
                 kind, text, client == null ? "" : client));
+        if ("cmd".equals(kind) && history != null && !Boolean.TRUE.equals(SILENT.get())) {
+            history.record(text, folder.replaceAll("^/|/$", ""), source == null || source.isEmpty() ? null : source,
+                    client == null || client.isEmpty() ? null : client);
+        }
     }
 
     synchronized List<Entry> since(long seq) {
