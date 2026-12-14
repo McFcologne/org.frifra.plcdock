@@ -6,7 +6,7 @@ FROM scratch AS git
 
 # The version comes from the Git tag of the sources (scripts/version.sh); a plain "docker build" has no "git" context and
 # builds 0.0.0-SNAPSHOT.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS version
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS version
 RUN apk add --no-cache git
 RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
     GIT_DIR=/repo.git GIT_WORK_TREE=/w sh /w/scripts/version.sh > /version && cat /version
@@ -28,7 +28,7 @@ RUN mvn -B -DskipTests package -Drevision="$(cat /version)"
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS node-native
 
 # Whether the sources differ from the commit: the build context (without what .dockerignore leaves out) against the "git" context.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS buildstate
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS buildstate
 RUN apk add --no-cache git
 RUN --mount=type=bind,from=git,target=/repo.git --mount=type=bind,target=/w \
     { GIT_DIR=/repo.git GIT_WORK_TREE=/w git -c safe.directory='*' -c core.fileMode=false diff --quiet HEAD -- . 2>/dev/null || echo snapshot; } > /state
@@ -75,7 +75,7 @@ RUN --mount=type=bind,from=git,target=/repo.git mkdir -p /out \
     && PLCDOCK_VERSION="$(cat /version)" DOCS_STATE="$(cat /state)" LICENSE_INVENTORY=/legal/components.json DOCS_PDF=/out/plcdock-manual.pdf sh scripts/docs.sh \
     && cp -r docs/manual/images /out/images
 
-FROM alpine:3.24 AS manual-skip
+FROM alpine:3.25 AS manual-skip
 RUN mkdir /out
 
 FROM manual-${MANUAL} AS manual
