@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- Build and dependency updates: Alpine 3.25 for the Docker build and runtime stages, Apache MINA SSHD 2.20.1, and the Maven License Plugin 2.10.1.
+
 ## 0.7.0
 
 - Console: the history lists every command that reaches the server, also those of the REST API, `easy.cmd` and other consoles (the log already showed them). A button above the history shows only the commands of this console; the hover text of an entry names the caller. The history keeps the last 200 commands.
