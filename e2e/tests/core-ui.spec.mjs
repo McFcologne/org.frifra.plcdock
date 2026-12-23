@@ -51,3 +51,54 @@ test('macro export asks only for a password, the settings export also for the ar
   await expect(settingsDialog.locator('input[type=checkbox]')).toHaveCount(7);
   await settingsDialog.getByRole('button', {name: 'Cancel'}).click();
 });
+
+test('editor places, branches, removes and joins elements and changes rows', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/single-rungs.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  const cell = (row, col) => page.evaluate(([row, col]) => {
+    const item = editorProject.circuits[0].rows.find(entry => entry.row === row)?.columns[col];
+    return item?.operand ? item.operand.type + '.' + item.operand.number : [item?.up && 'up', item?.down && 'down', item?.left && 'left', item?.right && 'right'].filter(Boolean).join('+');
+  }, [row, col]);
+  const hit = (kind, row, col) => page.locator(`.ed-hit-${kind}[data-row="${row}"][data-col="${col}"]`).click({force: true});
+  const apply = () => page.locator('.ed-pop button[type=submit]').click();
+
+  // a series contact replaces a wire cell
+  expect(await cell(3, 2)).toBe('left+right');
+  await hit('slot', 3, 2);
+  await page.locator('.ed-pop input[type=number]').fill('7');
+  await apply();
+  await expect(page.locator('#ed-status')).toContainText('Element placed');
+  expect(await cell(3, 2)).toBe('1.7');
+
+  // a parallel contact joins the rung below row 3 and the bus runs through the new row
+  await hit('cell', 3, 0);
+  await page.locator('.ed-pop button', {hasText: 'Parallel contact'}).click();
+  await page.locator('.ed-pop input[type=number]').fill('9');
+  await apply();
+  await expect(page.locator('#ed-status')).toContainText('Branch added');
+  expect(await cell(3, 1)).toBe('down+left+right');
+  expect(await cell(4, 0)).toBe('1.9');
+  expect(await cell(4, 1)).toBe('up+left');
+
+  // the erase tool leaves a wire, the wire tool cuts and joins a connection
+  await page.locator('#ed-tool-erase').click();
+  await hit('cell', 3, 2);
+  expect(await cell(3, 2)).toBe('left+right');
+  await page.locator('#ed-tool-wire').click();
+  await hit('wireh', 3, 3);
+  expect(await cell(3, 3)).toBe('left');
+  expect(await cell(3, 4)).toBe('right');
+  await hit('wireh', 3, 3);
+  expect(await cell(3, 3)).toBe('left+right');
+  await page.locator('#ed-tool-select').click();
+
+  // deleting the branch row restores the rung
+  await hit('rowhead', 4, -1);
+  await page.locator('.ed-pop select').selectOption('row');
+  await apply();
+  await expect(page.locator('#ed-status')).toContainText('Rows changed');
+  expect(await cell(3, 1)).toBe('left+right');
+  expect(await cell(4, 0)).toBe('6.1');
+});

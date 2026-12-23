@@ -83,8 +83,8 @@
             <span class="ed-sep"></span>
             <span class="ed-tools" role="group" aria-label="Tools">
               <button class="ed-tool active" type="button" id="ed-tool-select" data-tool="select" aria-pressed="true" onclick="editorSetTool('select')" title="Select and edit an element"><span aria-hidden="true">⌖</span><b>Select</b></button>
-              <button class="ed-tool" type="button" id="ed-tool-wire" data-tool="wire" disabled title="Drawing wires is not supported by the writer yet"><span aria-hidden="true">✎</span><b>Wire</b></button>
-              <button class="ed-tool" type="button" id="ed-tool-erase" data-tool="erase" disabled title="Removing elements is not supported by the writer yet"><span aria-hidden="true">⌫</span><b>Erase</b></button>
+              <button class="ed-tool" type="button" id="ed-tool-wire" data-tool="wire" aria-pressed="false" onclick="editorSetTool('wire')" title="Click the edge between two cells to join or separate them"><span aria-hidden="true">✎</span><b>Wire</b></button>
+              <button class="ed-tool" type="button" id="ed-tool-erase" data-tool="erase" aria-pressed="false" onclick="editorSetTool('erase')" title="Click an element to remove it"><span aria-hidden="true">⌫</span><b>Erase</b></button>
               <button class="ed-tool" type="button" id="ed-tool-comment" data-tool="comment" aria-pressed="false" onclick="editorSetTool('comment')" title="Click a row to write or change its comment"><span aria-hidden="true">▤</span><b>Label</b></button>
             </span>
             <span class="ed-sep"></span>

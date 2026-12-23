@@ -5,7 +5,7 @@ const path = require('node:path');
 const repo = path.resolve(__dirname, '../..');
 const code = fs.readFileSync(path.join(repo, 'src/main/resources/static/js/console.js'), 'utf8');
 const parser = code.slice(code.indexOf('const OPERAND_PREFIX'), code.indexOf('let selectedProjectDevice'));
-const { addProjectStation, addProjectRung, scanProjectLayout, scanDeviceRecords } = new Function(parser + '\nreturn { addProjectStation, addProjectRung, scanProjectLayout, scanDeviceRecords };')();
+const { addProjectStation, addProjectRung, scanProjectLayout, scanDeviceRecords, editProjectOperand, shiftProjectRows, addProjectBranch } = new Function(parser + '\nreturn { addProjectStation, addProjectRung, scanProjectLayout, scanDeviceRecords, editProjectOperand, shiftProjectRows, addProjectBranch };')();
 const raw = fs.readFileSync(path.join(__dirname, 'empty-easy819.e60'));
 const base = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
 const save = (name, buffer) => fs.writeFileSync(path.join(__dirname, name), Buffer.from(buffer));
@@ -42,6 +42,19 @@ single = rung(single, 0, [{ type: 1, number: 3, negated: true }], { type: 6, num
 single = rung(single, 0, [{ type: 6, number: 1 }], { type: 3, number: 2, fn: 2, label: 'Pulse' }, { text: 'Impulse relay', bold: true });
 single = rung(single, 0, [{ type: 1, number: 4 }, { type: 6, number: 1 }, { type: 3, number: 1 }], { type: 3, number: 3, fn: 4 }, { text: 'Reset', italic: true });
 save('single-rungs.e60', single);
+
+// Structure edits of single-rungs.e60 (rows: 1-2 Lamp rung with a parallel contact, 3 negated I03 -> SM01, 4 M01 -> Q02,
+// 5-7 three parallel contacts -> RQ03). Each file changes one thing, so that the original and the copy compare directly.
+const edit = (name, make) => save(name, make(single));
+const series = editProjectOperand(single, 0, 3, 2, { type: 1, number: 5, label: 'Series' }, { place: true });
+edit('edit-series.e60', b => editProjectOperand(b, 0, 3, 2, { type: 1, number: 5, label: 'Series' }, { place: true }));
+edit('edit-branch.e60', b => addProjectBranch(b, 0, 3, 0, { type: 6, number: 2 }));
+save('edit-branch-series.e60', addProjectBranch(series, 0, 3, 2, { type: 6, number: 2 }));
+edit('edit-remove-branch.e60', b => shiftProjectRows(b, 0, 2, -1));
+edit('edit-delete-rung.e60', b => shiftProjectRows(b, 0, 3, -1));
+edit('edit-insert-row.e60', b => shiftProjectRows(b, 0, 3, 1));
+edit('edit-remove-contact.e60', b => editProjectOperand(b, 0, 3, 0, null));
+edit('edit-wire-gap.e60', b => editProjectOperand(editProjectOperand(b, 0, 3, 3, undefined, { wires: { right: 0 } }), 0, 3, 4, undefined, { wires: { left: 0 } }));
 
 // Texts in the CString fields of the second device record (fields 1-3, and fields 4-5 in a second file).
 // The record grows by the text bytes; nothing else moves inside it.
