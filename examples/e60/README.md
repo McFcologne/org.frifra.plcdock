@@ -34,7 +34,7 @@ The eight `edit-*.e60` files were opened in easySoft 6.30 Pro and printed; every
 | `easy600-timer.e60` | Same project with `T01` in row 1 and `Q01` as coil | Seven displayed columns (A-G); the timer contact is raw grid type 8, not the type 294 used by the checked EASY500 timer files. |
 | `easy600-timer.pdf` | easySoft printout of `easy600-timer.e60` | Confirms model EASY 618-AC-RC, the seven-column circuit, `T01 -> Q01` and the on-delayed default timer parameters. |
 
-The E60 editor deliberately does not enable EASY600 timer writing yet. The fixture establishes that EASY600 shares the compact grid width but not the timer operand encoding assumed for EASY500/700; its timer parameter record still needs to be located and compared before writing is safe.
+The E60 editor writes EASY600 timing relays as found in these files: raw grid type 8 for coil and contact and a parameter record of 21 bytes per relay.
 
 Byte differences between a pair of files are the quickest way to locate a structure: for example `net2.e60` against `empty-easy819.e60` shows the added grid and record, `single-rung.e60` against the base shows the cell words of a rung.
 

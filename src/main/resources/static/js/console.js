@@ -2221,11 +2221,10 @@ function addProjectStation(buf, newNet, options = {}) {
   return result.buffer;
 }
 
-// EASY500, EASY600 and EASY700 use the seven-column, 128-row grid. EASY600 is deliberately
-// not part of compactTimerWriterModel(): its timer operand and parameter record differ from
-// the confirmed EASY500/700 representation.
+// EASY500, EASY600 and EASY700 use the seven-column, 128-row grid. The timing relay of the EASY600 has its own operand
+// type and parameter record (see COMPACT_TIMER_TYPE and COMPACT_TIMER_RECORD).
 const isCompactModel = name => /^EASY [567][0-9]{2}-/.test(name);
-const compactTimerWriterModel = name => /^EASY [57][0-9]{2}-/.test(name);
+const isEasy600 = name => /^EASY 6[0-9]{2}-/.test(name);
 
 // A CString of the MFC archive: marker ff fe ff, length (one byte, or ff plus 16 bits from 255 characters), UTF-16LE text.
 function e60CString(text) {
@@ -2540,8 +2539,11 @@ const COUNTER_FAMILIES = [100, 101, 102, 103, 104, 105, 106, 107, 108, 264, 265,
 // parameter record of a counter in an easy800 device (92 bytes, the block number in the dword at offset 9)
 const DEFAULT_COUNTER_RECORD = '447f080102000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
 const COMPACT_TIMER_TYPE = 294;
+const EASY600_TIMER_TYPE = 8;
 // parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
 const COMPACT_TIMER_RECORD = '01000000000000000000000087000000000000000000000000000000010000';
+// the EASY600 record has 21 bytes: 01, the block number, zeros
+const EASY600_TIMER_RECORD = '0101' + '00'.repeat(19);
 // the same record as written for a project with two devices
 const NETWORK_TIMER_RECORD = '207f05010200000000010000000000000000000000000000000000000000000001000000000000000087000000000000000000000087000000000000000000000000000000000000000000000001000101';
 const DEFAULT_TIMER_RECORD = '207f0b010100000000010000000000000000000000000000000000000000010000000000000000000087000000000000000000000087000000000000000000000000000000000000000000000001000101';
@@ -2561,12 +2563,12 @@ function placeProjectBlock(buf, net, row, col, block) {
   if (fn !== undefined && !(counter && part === 'C_' && [1, 4].includes(fn))) fail('this coil function is not supported for this block');
   const model = new TextDecoder('utf-16le').decode(layout.src.subarray(layout.listsEnd + 12, layout.stringEnd(layout.listsEnd + 8)));
   const compact = isCompactModel(model);
-  if ((!compact && !/^EASY 8/.test(model)) || (compact && !compactTimerWriterModel(model))) fail('function blocks cannot be placed in this device type yet');
+  if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
   if (compact && ((mode && mode !== 'on-delayed') || counter)) fail('this block cannot be placed in this device type yet');
   if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
   const added = addProjectBlockEntry(buf, net, number, compact, mode, kind, part);
   const operand = compact
-    ? { type: COMPACT_TIMER_TYPE, number, negated: false, fn: role === 'coil' ? 5 : 0 }
+    ? { type: isEasy600(model) ? EASY600_TIMER_TYPE : COMPACT_TIMER_TYPE, number, negated: false, fn: role === 'coil' ? 5 : 0 }
     : { type: (counter ? COUNTER_CLASS : TIMER_MODES[added.mode].cls) + offset, number, negated: false, fn: role === 'coil' ? (fn ?? 1) : 0 };
   return editProjectOperand(added.buffer, net, row, col, operand, { place: true, block: true, registry: compact ? undefined : added.registry });
 }
@@ -2574,16 +2576,17 @@ function placeProjectBlock(buf, net, row, col, block) {
 // Position of the parameter list of the timing relays (or counters) of a device: the count word, the record size, the
 // offset of the block number in a record and the number of records.
 function blockParameterList(layout, net, compact, counter) {
-  const { src, view, fail, listsEnd } = layout;
+  const { src, view, fail, listsEnd, stringEnd } = layout;
+  const easy600 = compact && isEasy600(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
   const slot = Math.max(net, 1) - 1;
   const records = scanDeviceRecords(layout, listsEnd);
   const version = view.getUint32(108, true);
   if (!records.length || records.length > 2 || (version !== 8 && version !== 9)) fail('function blocks cannot be placed in this project');
   if (records.length === 2 && (version !== 9 || compact || records.some(record => src[record.start + 793] !== 0))) fail('function blocks cannot be placed in this project');
   const sets = records.length === 1
-    ? [records[0].start + (version === 9 ? 981 : 860) + 2 * src[records[0].start + 793]]
+    ? [records[0].start + (version === 9 ? (easy600 ? 917 : 981) : 860) + 2 * src[records[0].start + 793]]
     : [records[1].start + 939 + 38];
-  const SLOTS = 45, TIMER_SLOT = compact ? 27 : counter ? 4 : 3, size = compact ? COMPACT_TIMER_RECORD.length / 2 : BLOCK_LISTS[TIMER_SLOT].size;
+  const SLOTS = 45, TIMER_SLOT = compact ? 27 : counter ? 4 : 3, size = compact ? (easy600 ? EASY600_TIMER_RECORD : COMPACT_TIMER_RECORD).length / 2 : BLOCK_LISTS[TIMER_SLOT].size;
   if (records.length === 2) {
     // the sets follow each other; an empty set is one count per slot
     let at = sets[0];
@@ -2596,15 +2599,17 @@ function blockParameterList(layout, net, compact, counter) {
   }
   if (slot >= sets.length) fail('no parameter list for NET-ID ' + net);
   let at = sets[slot];
-  for (let index = 0; index < TIMER_SLOT; index++) {
+  // the EASY600 count word of the timing relays is at a fixed place (the counts before it are not a list of slots there)
+  if (easy600) at += 54;
+  else for (let index = 0; index < TIMER_SLOT; index++) {
     const count = view.getUint16(at, true);
     if (compact ? count : (count && !BLOCK_LISTS[index])) fail('parameter lists not known');
     at += 2 + (compact ? 0 : count * (BLOCK_LISTS[index]?.size ?? 0));
   }
   const recordCount = view.getUint16(at, true);
   if (recordCount > 99) fail('parameter lists not known');
-  const instanceAt = compact ? 0 : 9;
-  return { at, size, instanceAt, recordCount };
+  const instanceAt = easy600 ? 1 : compact ? 0 : 9;
+  return { at, size, instanceAt, recordCount, easy600 };
 }
 
 // Registry entry (easy800 only), name table entry and default parameter record of a timing relay; existing entries stay as they are.
@@ -2618,7 +2623,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   const out = src.slice();
   const data = new DataView(out.buffer);
   const edits = [];
-  const { at, size, instanceAt, recordCount } = blockParameterList(layout, net, compact, counter);
+  const { at, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, counter);
   const existing = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true));
   const known = existing.indexOf(number);
   let mode = requested ?? 'on-delayed';
@@ -2630,7 +2635,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   }
   if (known < 0) {
     if (existing.some(item => item >= number)) fail('the number of a new block must be larger than the numbers in use');
-    const record = Uint8Array.from((compact ? COMPACT_TIMER_RECORD : counter ? DEFAULT_COUNTER_RECORD : scanDeviceRecords(layout, listsEnd).length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
+    const record = Uint8Array.from((compact ? (easy600 ? EASY600_TIMER_RECORD : COMPACT_TIMER_RECORD) : counter ? DEFAULT_COUNTER_RECORD : scanDeviceRecords(layout, listsEnd).length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
     if (record.length !== size) fail('bad default record');
     const fields = new DataView(record.buffer);
     fields.setUint32(instanceAt, number, true);
@@ -4417,7 +4422,7 @@ function editorPlaceTimer(point, row, col, coil) {
   const net = editorSelectedNet();
   const circuit = editorProject.circuits.find(item => item.net === net);
   const used = [];
-  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && (cell.operand.type === COMPACT_TIMER_TYPE || Object.values(TIMER_MODES).some(({ cls }) => cell.operand.type > cls && cell.operand.type <= cls + 8))) used.push(cell.operand.number);
+  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && ([COMPACT_TIMER_TYPE, EASY600_TIMER_TYPE].includes(cell.operand.type) && circuit.columnCount === 7 || Object.values(TIMER_MODES).some(({ cls }) => cell.operand.type > cls && cell.operand.type <= cls + 8))) used.push(cell.operand.number);
   for (const entry of editorProject.blockParametersByNet?.[net] ?? editorProject.blockParameters ?? []) if (entry.name === 'T') used.push(entry.number);
   // a coil starts the next relay, a contact reads the latest one
   const next = coil ? Math.max(0, ...used) + 1 : Math.max(1, ...used);
