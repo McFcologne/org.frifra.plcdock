@@ -2516,6 +2516,12 @@ function removeProjectBlock(buf, net, row, col, options = {}) {
 const TIMER_CLASS = 40;
 const TIMER_MODES = { 'on-delayed': { cls: 40, mode: 0 }, flashing: { cls: 82, mode: 5 } };
 const TIMER_PARTS = { EN: [1, 'coil'], RE: [2, 'coil'], Q1: [4, 'contact'] };
+const COUNTER_CLASS = 100;
+const COUNTER_PARTS = { RE: [1, 'coil'], C_: [2, 'coil'], OF: [5, 'contact'] };
+// name table families of a counter (one entry per family and number)
+const COUNTER_FAMILIES = [100, 101, 102, 103, 104, 105, 106, 107, 108, 264, 265, 266, 370];
+// parameter record of a counter in an easy800 device (92 bytes, the block number in the dword at offset 9)
+const DEFAULT_COUNTER_RECORD = '447f0b0104000000010100000000000000000000000000000000000000000000000100000000000000007201000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
 const COMPACT_TIMER_TYPE = 294;
 // parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
 const COMPACT_TIMER_RECORD = '01000000000000000000000087000000000000000000000000000000010000';
@@ -2528,26 +2534,29 @@ const DEFAULT_TIMER_RECORD = '207f0b01010000000001000000000000000000000000000000
 // numbers in use. block.mode is 'on-delayed' (default) or 'flashing' (easy800 only); a contact takes the mode of the relay
 // that already exists under its number. easy800 devices (one or two in a project) and easy500/easy700 devices are supported.
 function placeProjectBlock(buf, net, row, col, block) {
-  const { number, part, mode } = block ?? {};
+  const { number, part, mode, kind = 'timer', fn } = block ?? {};
   const layout = scanProjectLayout(buf);
   const { fail } = layout;
-  const [offset, role] = TIMER_PARTS[part] ?? fail('unknown part of a timing relay');
+  const counter = kind === 'counter';
+  const [offset, role] = (counter ? COUNTER_PARTS : TIMER_PARTS)[part] ?? fail('unknown part of a function block');
   if (!Number.isInteger(number) || number < 1 || number > 99) fail('bad block number');
-  if (mode !== undefined && !(mode in TIMER_MODES)) fail('unknown timing relay mode');
+  if (mode !== undefined && (counter || !(mode in TIMER_MODES))) fail('unknown timing relay mode');
+  if (fn !== undefined && !(counter && part === 'C_' && [1, 4].includes(fn))) fail('this coil function is not supported for this block');
   const model = new TextDecoder('utf-16le').decode(layout.src.subarray(layout.listsEnd + 12, layout.stringEnd(layout.listsEnd + 8)));
   const compact = isCompactModel(model);
   if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
-  if (compact && mode && mode !== 'on-delayed') fail('this mode cannot be placed in this device type yet');
+  if (compact && ((mode && mode !== 'on-delayed') || counter)) fail('this block cannot be placed in this device type yet');
   if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
-  const added = addProjectBlockEntry(buf, net, number, compact, mode);
+  const added = addProjectBlockEntry(buf, net, number, compact, mode, kind, part);
   const operand = compact
     ? { type: COMPACT_TIMER_TYPE, number, negated: false, fn: role === 'coil' ? 5 : 0 }
-    : { type: TIMER_MODES[added.mode].cls + offset, number, negated: false, fn: role === 'coil' ? 1 : 0 };
+    : { type: (counter ? COUNTER_CLASS : TIMER_MODES[added.mode].cls) + offset, number, negated: false, fn: role === 'coil' ? (fn ?? 1) : 0 };
   return editProjectOperand(added.buffer, net, row, col, operand, { place: true, block: true, registry: compact ? undefined : added.registry });
 }
 
 // Registry entry (easy800 only), name table entry and default parameter record of a timing relay; existing entries stay as they are.
-function addProjectBlockEntry(buf, net, number, compact, requested) {
+function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'timer', part) {
+  const counter = kind === 'counter';
   const layout = scanProjectLayout(buf);
   const { src, view, fail, grids, stringEnd, readNameTable, listsEnd } = layout;
   const slot = Math.max(net, 1) - 1;
@@ -2564,7 +2573,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested) {
   const sets = records.length === 1
     ? [records[0].start + (version === 9 ? 981 : 860) + 2 * src[records[0].start + 793]]
     : [records[1].start + 939 + 38];
-  const SLOTS = 45, TIMER_SLOT = compact ? 27 : 3, size = compact ? COMPACT_TIMER_RECORD.length / 2 : BLOCK_LISTS[3].size;
+  const SLOTS = 45, TIMER_SLOT = compact ? 27 : counter ? 4 : 3, size = compact ? COMPACT_TIMER_RECORD.length / 2 : BLOCK_LISTS[TIMER_SLOT].size;
   if (records.length === 2) {
     // the sets follow each other; an empty set is one count per slot
     let at = sets[0];
@@ -2588,7 +2597,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested) {
   const existing = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true));
   const known = existing.indexOf(number);
   let mode = requested ?? 'on-delayed';
-  if (known >= 0 && !compact) {
+  if (known >= 0 && !compact && !counter) {
     const stored = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === view.getUint32(at + 2 + known * size + 0x21, true));
     if (!stored) fail('this relay has a mode that is not supported yet');
     if (requested && requested !== stored) fail('this block number is used with another mode');
@@ -2596,21 +2605,24 @@ function addProjectBlockEntry(buf, net, number, compact, requested) {
   }
   if (known < 0) {
     if (existing.some(item => item >= number)) fail('the number of a new block must be larger than the numbers in use');
-    const record = Uint8Array.from((compact ? COMPACT_TIMER_RECORD : records.length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
+    const record = Uint8Array.from((compact ? COMPACT_TIMER_RECORD : counter ? DEFAULT_COUNTER_RECORD : records.length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
     if (record.length !== size) fail('bad default record');
     const fields = new DataView(record.buffer);
     fields.setUint32(instanceAt, number, true);
-    if (!compact && TIMER_MODES[mode].mode) {
+    if (counter && part === 'RE') record[29] = 1;
+    if (!compact && !counter && TIMER_MODES[mode].mode) {
       fields.setUint32(0x21, TIMER_MODES[mode].mode, true);
       record[4] = 2;
     }
     data.setUint16(at, recordCount + 1, true);
     edits.push({ at: at + 2 + recordCount * size, remove: 0, insert: record });
+  } else if (counter && part === 'RE') {
+    out[at + 2 + known * size + 29] = 1; // the reset input is used
   }
   // registry: the cells of row 257 (easy800)
   let registry = 0;
   if (!compact) {
-    const blockClass = TIMER_MODES[mode].cls;
+    const blockClass = counter ? COUNTER_CLASS : TIMER_MODES[mode].cls;
     const starts = [];
     for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
     const base = 10 * 257 - 1;
@@ -2629,17 +2641,21 @@ function addProjectBlockEntry(buf, net, number, compact, requested) {
       data.setUint32(wordAt(base + registry + 1, 0), registry, true);
     }
   }
-  // name table: family 8 is the timing relay
+  // name table: one empty entry per operand family of the block (family 8 for a timing relay)
   const table = readNameTable();
-  if (table && !table.entries.some(item => item.station === slot && item.code === ((number << 9) | 8))) {
+  const families = (counter ? COUNTER_FAMILIES : [8]).filter(family => table && !table.entries.some(item => item.station === slot && item.code === ((number << 9) | family)));
+  if (families.length) {
     const header = new Uint8Array(2);
-    new DataView(header.buffer).setUint16(0, table.entries.length + 1, true);
+    new DataView(header.buffer).setUint16(0, table.entries.length + families.length, true);
     edits.push({ at: table.countAt, remove: 2, insert: header, order: 0 });
     const text = e60CString('');
-    const entry = new Uint8Array(4 + text.length);
-    new DataView(entry.buffer).setUint16(0, slot, true);
-    new DataView(entry.buffer).setUint16(2, (number << 9) | 8, true);
-    entry.set(text, 4);
+    const entry = new Uint8Array(families.length * (4 + text.length));
+    families.forEach((family, index) => {
+      const at = index * (4 + text.length);
+      new DataView(entry.buffer).setUint16(at, slot, true);
+      new DataView(entry.buffer).setUint16(at + 2, (number << 9) | family, true);
+      entry.set(text, at + 4);
+    });
     edits.push({ at: table.end, remove: 0, insert: entry, order: 2 });
   }
   return { buffer: e60ApplyEdits(out, edits), registry, mode };
@@ -4320,6 +4336,7 @@ function editorNameFor(type, number) {
 // (row, col) instead. An existing element can also be removed (it leaves a wire) or get a parallel contact.
 function editorEditOperand(point, row, col, operand, coil, preset, mode = null) {
   if (preset === TIMER_CLASS && !operand && mode !== 'branch') { editorPlaceTimer(point, row, col, coil); return; }
+  if (preset === COUNTER_CLASS && !operand && mode !== 'branch') { editorPlaceCounter(point, row, col, coil); return; }
   const fresh = !operand || mode === 'branch';
   const current = operand ?? { type: 1, number: 1, negated: false, fn: 1, text: '' };
   const types = coil ? EDITOR_COILS : EDITOR_CONTACTS;
@@ -4377,6 +4394,22 @@ function editorPlaceTimer(point, row, col, coil) {
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true },
     ...(coil && circuit.columnCount !== 7 ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions({ 'on-delayed': t('on-delayed'), flashing: t('flashing') }), value: 'on-delayed' }] : [])
   ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
+}
+
+// Counter (easy800, default parameters): coil C..C_ (count) or C..RE (reset) in the last column, contact C..OF elsewhere.
+function editorPlaceCounter(point, row, col, coil) {
+  const net = editorSelectedNet();
+  const circuit = editorProject.circuits.find(item => item.net === net);
+  if (circuit.columnCount === 7) { editorStatus(t('This block cannot be placed in this device type yet.'), true); return; }
+  const used = [];
+  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && cell.operand.type > COUNTER_CLASS && cell.operand.type <= COUNTER_CLASS + 8) used.push(cell.operand.number);
+  for (const entry of editorProject.blockParametersByNet?.[net] ?? editorProject.blockParameters ?? []) if (entry.name === 'C') used.push(entry.number);
+  const next = coil ? Math.max(0, ...used) + 1 : Math.max(1, ...used);
+  const parts = coil ? { C_: 'C..C_ · ' + t('count'), RE: 'C..RE · ' + t('reset') } : { OF: 'C..OF · ' + t('output') };
+  editorPopup(point, t('Counter') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
+    { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'C_' : 'OF', half: true },
+    { key: 'number', label: t('Number'), kind: 'number', value: next, half: true }
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
 }
 
 // Removes the element in a cell: an I, Q or M element alone, a function block as a whole with its registry entry.
@@ -4512,7 +4545,7 @@ function editorSetupDragAndDrop() {
   };
   const applyPalette = (payload, hit, point) => {
     const kind = roleFor(payload, hit);
-    if (payload.type === TIMER_CLASS && hit.dataset.kind === 'new') editorStatus(t('Drop a timing relay onto an empty position of a row.'), true);
+    if ((payload.type === TIMER_CLASS || payload.type === COUNTER_CLASS) && hit.dataset.kind === 'new') editorStatus(t('Drop a function block onto an empty position of a row.'), true);
     else if (hit.dataset.kind === 'new') editorAddRung(point, { kind, type: payload.type });
     else editorEditOperand(point, Number(hit.dataset.row), Number(hit.dataset.col), cellOf(hit).operand ?? null, kind === 'coil', payload.type);
   };
