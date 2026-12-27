@@ -220,7 +220,8 @@
 .ed-canvas.tool-wire .ed-hit-wireh, .ed-canvas.tool-wire .ed-hit-wirev { display: block; stroke: var(--border); stroke-dasharray: 3 3; }
 .ed-canvas.tool-wire .ed-hit-wireh:hover, .ed-canvas.tool-wire .ed-hit-wirev:hover { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); }
 .ed-canvas.tool-wire .ed-hit-cell, .ed-canvas.tool-wire .ed-hit-slot, .ed-canvas.tool-wire .ed-hit-new, .ed-canvas.tool-comment .ed-hit-slot { pointer-events: none; }
-.ed-canvas.tool-erase .ed-hit-slot, .ed-canvas.tool-erase .ed-hit-new { pointer-events: none; }
+.ed-canvas.tool-erase .ed-hit-new { pointer-events: none; }
+.ed-canvas.tool-erase .ed-hit-slot:hover { fill: color-mix(in srgb, #d03030 14%, transparent); stroke: #d03030; }
 .ed-canvas.tool-erase .ed-hit-cell:hover { fill: color-mix(in srgb, #d03030 22%, transparent); stroke: #d03030; }
 .ed-bottom { display: flex; gap: 1rem; align-items: center; padding: .35rem .7rem; border-top: 1px solid var(--border); background: var(--surface2); color: var(--dim); font-size: .75rem; }
 #ed-file-name { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

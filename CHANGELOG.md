@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- E60 editor (experimental): elements can be placed into empty and wire cells (series contacts) and removed, a contact gets a parallel contact below it, two neighbouring cells can be joined or separated with the wire tool, and rows or whole rungs can be inserted and deleted; comments move with their rows. A modified copy still has to be checked in easySoft.
+- E60 editor (experimental): elements can be placed into empty and wire cells (series contacts) and removed, a contact gets a parallel contact below it, two neighbouring cells can be joined or separated with the wire tool, and rows or whole rungs can be inserted and deleted; comments move with their rows. A modified copy still has to be checked in easySoft. The eraser also removes wires. The edited example files print as expected in easySoft 6.30 Pro.
 
 ## 0.8.0
 

@@ -4031,6 +4031,8 @@ function editorStatus(message, error = false) {
 }
 
 function editorSetTool(tool) {
+  // a second click on the active tool switches back to Select
+  if (tool === editorTool && tool !== 'select') tool = 'select';
   editorTool = tool;
   document.querySelectorAll('.ed-tools [data-tool]').forEach(node => {
     node.classList.toggle('active', node.dataset.tool === tool);
@@ -4040,7 +4042,7 @@ function editorSetTool(tool) {
   ['comment', 'wire', 'erase'].forEach(name => canvas.classList.toggle('tool-' + name, tool === name));
   editorStatus(tool === 'comment' ? t('Click a row to write or change its comment.')
     : tool === 'wire' ? t('Click the edge between two cells to join or separate them.')
-    : tool === 'erase' ? t('Click an element to remove it.')
+    : tool === 'erase' ? t('Click an element or a wire to remove it.')
     : t('Click an element or drop one from the palette to change it.'));
 }
 
@@ -4171,6 +4173,21 @@ function editorRowMenu(point, row) {
   });
 }
 
+// The eraser on a cell without element removes its wires, including the matching ends in the neighbouring cells.
+function editorEraseWire(row, col) {
+  const circuit = editorProject.circuits.find(item => item.net === editorSelectedNet());
+  const cell = (r, c) => circuit.rows.find(item => item.row === r)?.columns[c];
+  const net = editorSelectedNet();
+  const here = cell(row, col);
+  if (!here || !(here.up || here.down || here.left || here.right)) { editorStatus(t('There is no wire here.'), true); return; }
+  let next = editProjectOperand(editorBuffer, net, row, col, undefined, { wires: { up: false, down: false, left: false, right: false } });
+  for (const [r, c, side] of [[row - 1, col, 'down'], [row + 1, col, 'up'], [row, col - 1, 'right'], [row, col + 1, 'left']]) {
+    const other = cell(r, c);
+    if (other && !other.operand && other[side]) next = editProjectOperand(next, net, r, c, undefined, { wires: { [side]: false } });
+  }
+  editorCommit(next, t('Wire removed.'));
+}
+
 // The wire tool joins or separates two neighbouring cells. Operands next to each other are always connected; a vertical
 // connection needs wire cells on both sides.
 function editorToggleWire(row, col, vertical) {
@@ -4295,6 +4312,7 @@ function editorSetupDragAndDrop() {
       if (kind === 'rowhead') { editorRowMenu(point, at[0]); return; }
       if (editorTool === 'wire') return;
       if (editorTool === 'erase' && kind === 'cell') { editorCommit(editProjectOperand(editorBuffer, editorSelectedNet(), ...at, null), t('Element removed.')); return; }
+      if (editorTool === 'erase' && kind === 'slot') { editorEraseWire(...at); return; }
     } catch (error) { editorStatus(error.message, true); return; }
     if (kind === 'slot') { editorEditOperand(point, ...at, null, isCoilCell(hit), editorSelectedElement?.type ?? null); return; }
     if (editorSelectedElement && accepts(hit, editorSelectedElement)) applyPalette(editorSelectedElement, hit, point);

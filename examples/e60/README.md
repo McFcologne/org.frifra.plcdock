@@ -24,6 +24,8 @@ Example projects for checking the format notes in [E60-FORMAT.md](../../docs/ref
 | `net2-texts.e60` | `net2.e60` with the texts "Text one", "Text two", "Text three" in the three CString fields of the second device record | the three text fields sit at fixed distances (see "Device record length" in the format notes); the record grows by the text bytes only. Opened in easySoft: loads, both devices listed, none of the three texts is visible in the network view or in the printed documentation. |
 | `net2-texts-45.e60` | `net2.e60` with "Text four" and "Text five" in the fourth and fifth CString field of the second device record (fields that hold free texts in a real project) | same record layout, other fields; the record grows by the text bytes only. Opened in easySoft: loads, no text visible anywhere. |
 
+The eight `edit-*.e60` files were opened in easySoft 6.30 Pro and printed; every printout matches the "What to compare" column (test series "editor structure").
+
 Byte differences between a pair of files are the quickest way to locate a structure: for example `net2.e60` against `empty-easy819.e60` shows the added grid and record, `single-rung.e60` against the base shows the cell words of a rung.
 
 ## Device candidates
