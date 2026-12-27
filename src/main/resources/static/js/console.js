@@ -2521,7 +2521,7 @@ const COUNTER_PARTS = { RE: [1, 'coil'], C_: [2, 'coil'], OF: [5, 'contact'] };
 // name table families of a counter (one entry per family and number)
 const COUNTER_FAMILIES = [100, 101, 102, 103, 104, 105, 106, 107, 108, 264, 265, 266, 370];
 // parameter record of a counter in an easy800 device (92 bytes, the block number in the dword at offset 9)
-const DEFAULT_COUNTER_RECORD = '447f0b0104000000010100000000000000000000000000000000000000000000000100000000000000007201000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
+const DEFAULT_COUNTER_RECORD = '447f080102000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
 const COMPACT_TIMER_TYPE = 294;
 // parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
 const COMPACT_TIMER_RECORD = '01000000000000000000000087000000000000000000000000000000010000';
@@ -2609,15 +2609,23 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
     if (record.length !== size) fail('bad default record');
     const fields = new DataView(record.buffer);
     fields.setUint32(instanceAt, number, true);
-    if (counter && part === 'RE') record[29] = 1;
+    if (counter) { if (part === 'RE') record[29] = 1; if (part === 'OF') record[33] = 1; }
     if (!compact && !counter && TIMER_MODES[mode].mode) {
       fields.setUint32(0x21, TIMER_MODES[mode].mode, true);
       record[4] = 2;
     }
     data.setUint16(at, recordCount + 1, true);
     edits.push({ at: at + 2 + recordCount * size, remove: 0, insert: record });
-  } else if (counter && part === 'RE') {
-    out[at + 2 + known * size + 29] = 1; // the reset input is used
+  } else if (counter && (part === 'RE' || part === 'OF')) {
+    out[at + 2 + known * size + (part === 'RE' ? 29 : 33)] = 1; // the reset input or the output is used
+  }
+  if (counter && !compact) {
+    // easySoft marks every counter of a device with a second counter in byte 30
+    const total = known < 0 ? recordCount + 1 : recordCount;
+    if (total > 1) {
+      for (let n = 0; n < recordCount; n++) out[at + 2 + n * size + 30] = 1;
+      if (known < 0) edits[edits.length - 1].insert[30] = 1;
+    }
   }
   // registry: the cells of row 257 (easy800)
   let registry = 0;
