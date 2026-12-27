@@ -2362,7 +2362,7 @@ function projectOperandName(buf, net, type, number) {
 // operand that exists in the table is taken from there, a given label is written to both). With options.place a cell
 // without operand receives the operand (a wire cell becomes a series contact; only I, Q and M, and the cell must not be
 // a vertical junction). operand = null removes an I, Q or M element: a contact leaves a wire, a coil an empty cell.
-// operand = undefined leaves the operand alone. options.wires = { up, down, left, right } sets the wire flags of a cell
+// operand = undefined leaves the operand alone. With options.block, null also removes a cell of a function block. options.wires = { up, down, left, right } sets the wire flags of a cell
 // that holds no operand.
 function editProjectOperand(buf, net, row, col, operand, options = {}) {
   const { src, fail, grids, stringEnd, readNameTable, listsEnd } = scanProjectLayout(buf);
@@ -2389,7 +2389,7 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
   let holds = present;
   if (operand === null) {
     if (!present) fail('no operand in row ' + row + ', column ' + col);
-    if (!supported.includes(get(row, col, 7))) fail('this element cannot be removed yet');
+    if (!supported.includes(get(row, col, 7)) && !options.block) fail('this element cannot be removed yet');
     [6, 7, 9, 10].forEach(index => set(row, col, index, 0));
     set(row, col, 8, 1);
     // a contact leaves the wire that it interrupted, a coil an empty cell
@@ -2397,12 +2397,13 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
     [2, 3].forEach(index => set(row, col, index, 0));
     [4, 5].forEach(index => set(row, col, index, through));
     const behind = cellAt(row, col + 1);
+    if (options.block) set(row, col + 1, 0, 0); // the registry number of a function block
     if (stringEnd(behind) - behind !== 4) edits.push({ at: behind, remove: stringEnd(behind) - behind, insert: e60CString('') });
     holds = false;
   } else if (operand) {
     if (!present) {
       if (!options.place) fail('no operand in row ' + row + ', column ' + col);
-      if (!supported.includes(type)) fail('only I, Q and M elements can be placed');
+      if (!supported.includes(type) && !options.block) fail('only I, Q and M elements can be placed');
       if (col === columns - 1 && type === 1) fail('an input cannot drive the coil column');
       if (get(row, col, 2) || get(row, col, 3) || (row > 1 && get(row - 1, col, 3)) || (row < rows && get(row + 1, col, 2))) fail('the cell is a vertical junction');
       [2, 3, 4, 5].forEach(index => set(row, col, index, 0));
@@ -2414,6 +2415,7 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
     set(row, col, 8, number);
     if (operand.negated !== undefined) set(row, col, 9, operand.negated ? 1 : 0);
     if (operand.fn !== undefined) set(row, col, 10, operand.fn);
+    if (options.block && options.registry) set(row, col + 1, 0, options.registry); // registry number of the block
     holds = true;
   }
   if (options.wires) {
@@ -2446,6 +2448,183 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
     }
   }
   return e60ApplyEdits(out, edits);
+}
+
+// Removes the function block whose coil or contact sits in the given cell: every cell of the circuit that belongs to the
+// block (its registry number is in the word 0 of the cell behind it) is removed like a contact or coil. With
+// options.registry the block also leaves the registry behind the circuit rows: the later entries move up and the registry
+// numbers of the remaining cells follow. Parameters and operand names of the block stay in the file.
+function removeProjectBlock(buf, net, row, col, options = {}) {
+  const first = scanProjectLayout(buf);
+  const { fail } = first;
+  const slot = Math.max(net, 1) - 1;
+  if (!first.grids.get(slot)) fail('no grid for NET-ID ' + net);
+  const compact = isCompactModel(new TextDecoder('utf-16le').decode(first.src.subarray(first.listsEnd + 12, first.stringEnd(first.listsEnd + 8))));
+  if (compact) fail('this grid has no function block registry');
+  const columns = 9, rows = 256, base = 10 * 257 - 1;
+  const view = layout => ({ cells: (() => { const g = layout.grids.get(slot), list = []; for (let p = g.start; p < g.end; p = layout.stringEnd(p) + 44) list.push(p); return list; })(), layout });
+  const word = (v, index, w) => { const cell = v.cells[index]; return v.layout.view.getUint32(cell + (v.layout.stringEnd(cell) - cell) + 4 * w, true); };
+  // the registry entries: class and instance per number k (1-based) up to the first entry without class
+  const entries = v => { const list = []; for (let k = 1; base + k < v.cells.length - 1; k++) { if (!word(v, base + k, 7)) break; list.push({ k, type: word(v, base + k, 7), instance: word(v, base + k, 8) }); } return list; };
+  // the block that a grid cell belongs to: its registry number k, when the operand type lies in the class of entry k
+  const blockOf = (v, list, r, c) => {
+    const index = 10 * r - 1 + c, type = word(v, index, 7), k = c < 9 ? word(v, index + 1, 0) : 0;
+    const entry = type && k ? list.find(item => item.k === k) : null;
+    return entry && type > entry.type && type <= entry.type + 8 ? entry : null;
+  };
+  const v0 = view(first), list0 = entries(v0);
+  const target = blockOf(v0, list0, row, col);
+  if (!target) fail('no function block in row ' + row + ', column ' + col);
+  let out = buf;
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 0; c < columns; c++) {
+      if (blockOf(v0, list0, r, c)?.k === target.k) out = editProjectOperand(out, net, r, c, null, { block: true });
+    }
+  }
+  if (!options.registry) return out;
+
+  const layout = scanProjectLayout(out), v = view(layout), list = entries(v);
+  if (!list.some(entry => entry.k === target.k)) fail('the registry entry is missing');
+  for (let r = 1; r <= rows; r++) for (let c = 0; c < columns; c++) if (blockOf(v, list, r, c)?.k === target.k) fail('the block is still in use');
+  const bytes = layout.src.slice();
+  const data = new DataView(bytes.buffer);
+  const wordAt = (index, w) => { const cell = v.cells[index]; return cell + (layout.stringEnd(cell) - cell) + 4 * w; };
+  const textOf = index => layout.src.slice(v.cells[index], layout.stringEnd(v.cells[index]));
+  const edits = [];
+  const n = list.length;
+  for (let j = target.k; j <= n; j++) {
+    const from = list[j] ?? { type: 0, instance: 1 };
+    data.setUint32(wordAt(base + j, 7), from.type, true);
+    data.setUint32(wordAt(base + j, 8), from.instance, true);
+    const cell = v.cells[base + j + 1];
+    edits.push({ at: cell, remove: layout.stringEnd(cell) - cell, insert: j < n ? textOf(base + j + 2) : e60CString('') });
+  }
+  data.setUint32(wordAt(base + n + 1, 0), 0, true);
+  // the registry numbers of the cells behind the removed entry move up
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 0; c < columns; c++) {
+      const entry = blockOf(v, list, r, c);
+      if (entry && entry.k > target.k) data.setUint32(wordAt(10 * r - 1 + c + 1, 0), entry.k - 1, true);
+    }
+  }
+  return e60ApplyEdits(bytes, edits);
+}
+
+// Timing relay in its default mode (on-delayed): operand types 41 (T..EN, coil), 42 (T..RE, coil) and 44 (T..Q1, contact)
+// are the block class 40 plus 1, 2 and 4. DEFAULT_TIMER_RECORD is the parameter record that easySoft stores for a new
+// timing relay with default values (81 bytes, the block number in the dword at offset 9).
+const TIMER_CLASS = 40;
+const TIMER_PARTS = { EN: [1, 'coil'], RE: [2, 'coil'], Q1: [4, 'contact'] };
+const COMPACT_TIMER_TYPE = 294;
+// parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
+const COMPACT_TIMER_RECORD = '01000000000000000000000087000000000000000000000000000000010000';
+// the same record as written for a project with two devices
+const NETWORK_TIMER_RECORD = '207f05010200000000010000000000000000000000000000000000000000000001000000000000000087000000000000000000000087000000000000000000000000000000000000000000000001000101';
+const DEFAULT_TIMER_RECORD = '207f0b010100000000010000000000000000000000000000000000000000010000000000000000000087000000000000000000000087000000000000000000000000000000000000000000000001000101';
+
+// Places a coil or contact of a timing relay (default mode, default parameters) into an empty cell: the first cell of a
+// block also creates the registry entry, the name table entry and the parameter record. The new number must be larger than
+// the numbers in use. easy800 devices (one or two in a project) and easy500/easy600/easy700 devices are supported.
+function placeProjectBlock(buf, net, row, col, block) {
+  const { number, part } = block ?? {};
+  const layout = scanProjectLayout(buf);
+  const { fail } = layout;
+  const [offset, role] = TIMER_PARTS[part] ?? fail('unknown part of a timing relay');
+  if (!Number.isInteger(number) || number < 1 || number > 99) fail('bad block number');
+  const model = new TextDecoder('utf-16le').decode(layout.src.subarray(layout.listsEnd + 12, layout.stringEnd(layout.listsEnd + 8)));
+  const compact = isCompactModel(model);
+  if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
+  if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
+  const added = addProjectBlockEntry(buf, net, TIMER_CLASS, number, compact);
+  const operand = compact
+    ? { type: COMPACT_TIMER_TYPE, number, negated: false, fn: role === 'coil' ? 5 : 0 }
+    : { type: TIMER_CLASS + offset, number, negated: false, fn: role === 'coil' ? 1 : 0 };
+  return editProjectOperand(added.buffer, net, row, col, operand, { place: true, block: true, registry: compact ? undefined : added.registry });
+}
+
+// Registry entry (easy800 only), name table entry and default parameter record of a timing relay; existing entries stay as they are.
+function addProjectBlockEntry(buf, net, blockClass, number, compact) {
+  const layout = scanProjectLayout(buf);
+  const { src, view, fail, grids, stringEnd, readNameTable, listsEnd } = layout;
+  const slot = Math.max(net, 1) - 1;
+  const grid = grids.get(slot);
+  if (!grid) fail('no grid for NET-ID ' + net);
+  const out = src.slice();
+  const data = new DataView(out.buffer);
+  const edits = [];
+  // registry: the cells of row 257 (easy800)
+  let registry = 0;
+  if (!compact) {
+    const starts = [];
+    for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
+    const base = 10 * 257 - 1;
+    const wordAt = (index, w) => { const cell = starts[index]; return cell + (stringEnd(cell) - cell) + 4 * w; };
+    const get = (index, w) => view.getUint32(wordAt(index, w), true);
+    let count = 0;
+    while (base + count + 1 < starts.length - 2 && get(base + count + 1, 7)) {
+      count++;
+      if (get(base + count, 7) === blockClass && get(base + count, 8) === number) registry = count;
+    }
+    if (!registry) {
+      if (count >= 15) fail('the block registry is full');
+      registry = count + 1;
+      data.setUint32(wordAt(base + registry, 7), blockClass, true);
+      data.setUint32(wordAt(base + registry, 8), number, true);
+      data.setUint32(wordAt(base + registry + 1, 0), registry, true);
+    }
+  }
+  // parameter record: the list of the timing relays in the parameter set of the device
+  const records = scanDeviceRecords(layout, listsEnd);
+  const version = view.getUint32(108, true);
+  if (!records.length || records.length > 2 || (version !== 8 && version !== 9)) fail('function blocks cannot be placed in this project');
+  if (records.length === 2 && (version !== 9 || compact || records.some(record => src[record.start + 793] !== 0))) fail('function blocks cannot be placed in this project');
+  const sets = records.length === 1
+    ? [records[0].start + (version === 9 ? 981 : 860) + 2 * src[records[0].start + 793]]
+    : [records[1].start + 939 + 38];
+  const SLOTS = 45, TIMER_SLOT = compact ? 27 : 3, size = compact ? COMPACT_TIMER_RECORD.length / 2 : BLOCK_LISTS[3].size;
+  if (records.length === 2) {
+    // the sets follow each other; an empty set is one count per slot
+    let at = sets[0];
+    for (let index = 0; index < SLOTS; index++) {
+      const count = view.getUint16(at, true), def = BLOCK_LISTS[index];
+      if (count && !def) fail('parameter lists not known');
+      at += 2 + count * (def?.size ?? 0);
+    }
+    sets.push(at);
+  }
+  if (slot >= sets.length) fail('no parameter list for NET-ID ' + net);
+  let at = sets[slot];
+  for (let index = 0; index < TIMER_SLOT; index++) {
+    const count = view.getUint16(at, true);
+    if (compact ? count : (count && !BLOCK_LISTS[index])) fail('parameter lists not known');
+    at += 2 + (compact ? 0 : count * (BLOCK_LISTS[index]?.size ?? 0));
+  }
+  const recordCount = view.getUint16(at, true);
+  if (recordCount > 99) fail('parameter lists not known');
+  const instanceAt = compact ? 0 : 9;
+  const existing = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true));
+  if (!existing.includes(number)) {
+    if (existing.some(item => item >= number)) fail('the number of a new block must be larger than the numbers in use');
+    const record = Uint8Array.from((compact ? COMPACT_TIMER_RECORD : records.length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
+    if (record.length !== size) fail('bad default record');
+    new DataView(record.buffer).setUint32(instanceAt, number, true);
+    data.setUint16(at, recordCount + 1, true);
+    edits.push({ at: at + 2 + recordCount * size, remove: 0, insert: record });
+  }
+  // name table: family 8 is the timing relay
+  const table = readNameTable();
+  if (table && !table.entries.some(item => item.station === slot && item.code === ((number << 9) | 8))) {
+    const header = new Uint8Array(2);
+    new DataView(header.buffer).setUint16(0, table.entries.length + 1, true);
+    edits.push({ at: table.countAt, remove: 2, insert: header, order: 0 });
+    const text = e60CString('');
+    const entry = new Uint8Array(4 + text.length);
+    new DataView(entry.buffer).setUint16(0, slot, true);
+    new DataView(entry.buffer).setUint16(2, (number << 9) | 8, true);
+    entry.set(text, 4);
+    edits.push({ at: table.end, remove: 0, insert: entry, order: 2 });
+  }
+  return { buffer: e60ApplyEdits(out, edits), registry };
 }
 
 // Inserts blank rows before `row` (count > 0) or deletes -count rows from `row` on (count < 0) in the circuit of a
@@ -4090,7 +4269,8 @@ function editorPopup(point, title, fields, apply, onChange = null, actions = [])
     button.onclick = () => { editorClosePopup(); try { action.run(); } catch (error) { editorStatus(error.message, true); } };
     buttons.appendChild(button);
   }
-  buttons.append(cancel, Object.assign(document.createElement('button'), { type: 'submit', className: 'btn primary', textContent: t('Apply') }));
+  buttons.append(cancel);
+  if (fields.length) buttons.append(Object.assign(document.createElement('button'), { type: 'submit', className: 'btn primary', textContent: t('Apply') }));
   pop.appendChild(buttons);
   pop.addEventListener('submit', event => {
     event.preventDefault();
@@ -4121,9 +4301,16 @@ function editorNameFor(type, number) {
 // operand = null places a new element into an empty or wire cell; mode 'branch' adds it in parallel to the contact at
 // (row, col) instead. An existing element can also be removed (it leaves a wire) or get a parallel contact.
 function editorEditOperand(point, row, col, operand, coil, preset, mode = null) {
+  if (preset === TIMER_CLASS && !operand && mode !== 'branch') { editorPlaceTimer(point, row, col, coil); return; }
   const fresh = !operand || mode === 'branch';
   const current = operand ?? { type: 1, number: 1, negated: false, fn: 1, text: '' };
   const types = coil ? EDITOR_COILS : EDITOR_CONTACTS;
+  if (operand && mode !== 'branch' && ![1, 3, 6].includes(operand.type)) {
+    // a function block can only be removed as a whole
+    editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [], () => {}, null,
+      [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
+    return;
+  }
   if (!fresh && (!(current.type in types) || (coil && !(current.fn in EDITOR_COIL_FUNCTIONS)))) {
     editorStatus(t('This element cannot be changed yet.'), true);
     return;
@@ -4141,7 +4328,7 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
   const title = mode === 'branch' ? t('Parallel contact') : (coil ? t('Coil') : t('Contact'));
   const actions = [];
   if (operand && mode !== 'branch') {
-    actions.push({ label: t('Remove'), run: () => editorCommit(editProjectOperand(editorBuffer, net, row, col, null), t('Element removed.')) });
+    actions.push({ label: t('Remove'), run: () => editorRemoveElement(row, col) });
     if (!coil) actions.push({ label: t('Parallel contact'), run: () => editorEditOperand(point, row, col, operand, false, null, 'branch') });
   }
   editorPopup(point, title + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
@@ -4155,6 +4342,31 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
     if (changed !== inputs.type && changed !== inputs.number) return;
     inputs.label.value = editorNameFor(Number(inputs.type.value), Number(inputs.number.value));
   }, actions);
+}
+
+// Timing relay (default mode, default parameters): coil T..EN in the last column, contact T..Q1 elsewhere.
+function editorPlaceTimer(point, row, col, coil) {
+  const net = editorSelectedNet();
+  const circuit = editorProject.circuits.find(item => item.net === net);
+  const used = [];
+  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && (cell.operand.type > TIMER_CLASS && cell.operand.type <= TIMER_CLASS + 8 || cell.operand.type === COMPACT_TIMER_TYPE)) used.push(cell.operand.number);
+  for (const entry of editorProject.blockParametersByNet?.[net] ?? editorProject.blockParameters ?? []) if (entry.name === 'T') used.push(entry.number);
+  // a coil starts the next relay, a contact reads the latest one
+  const next = coil ? Math.max(0, ...used) + 1 : Math.max(1, ...used);
+  const parts = coil ? { EN: 'T..EN · ' + t('enable') } : { Q1: 'T..Q1 · ' + t('output') };
+  editorPopup(point, t('Timing relay') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
+    { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'EN' : 'Q1', half: true },
+    { key: 'number', label: t('Number'), kind: 'number', value: next, half: true }
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
+}
+
+// Removes the element in a cell: an I, Q or M element alone, a function block as a whole with its registry entry.
+function editorRemoveElement(row, col) {
+  const net = editorSelectedNet();
+  const circuit = editorProject.circuits.find(item => item.net === net);
+  const operand = circuit.rows.find(item => item.row === row)?.columns[col]?.operand;
+  if (operand && ![1, 3, 6].includes(operand.type)) editorCommit(removeProjectBlock(editorBuffer, net, row, col, { registry: true }), t('Function block removed.'));
+  else editorCommit(editProjectOperand(editorBuffer, net, row, col, null), t('Element removed.'));
 }
 
 // Menu of a row number: insert a row, delete a row or the whole rung (the rows that are joined by vertical wires).
@@ -4281,7 +4493,8 @@ function editorSetupDragAndDrop() {
   };
   const applyPalette = (payload, hit, point) => {
     const kind = roleFor(payload, hit);
-    if (hit.dataset.kind === 'new') editorAddRung(point, { kind, type: payload.type });
+    if (payload.type === TIMER_CLASS && hit.dataset.kind === 'new') editorStatus(t('Drop a timing relay onto an empty position of a row.'), true);
+    else if (hit.dataset.kind === 'new') editorAddRung(point, { kind, type: payload.type });
     else editorEditOperand(point, Number(hit.dataset.row), Number(hit.dataset.col), cellOf(hit).operand ?? null, kind === 'coil', payload.type);
   };
   canvas.addEventListener('dragover', event => {
@@ -4311,7 +4524,7 @@ function editorSetupDragAndDrop() {
       if (kind === 'wireh' || kind === 'wirev') { if (editorTool === 'wire') editorToggleWire(...at, kind === 'wirev'); return; }
       if (kind === 'rowhead') { editorRowMenu(point, at[0]); return; }
       if (editorTool === 'wire') return;
-      if (editorTool === 'erase' && kind === 'cell') { editorCommit(editProjectOperand(editorBuffer, editorSelectedNet(), ...at, null), t('Element removed.')); return; }
+      if (editorTool === 'erase' && kind === 'cell') { editorRemoveElement(...at); return; }
       if (editorTool === 'erase' && kind === 'slot') { editorEraseWire(...at); return; }
     } catch (error) { editorStatus(error.message, true); return; }
     if (kind === 'slot') { editorEditOperand(point, ...at, null, isCoilCell(hit), editorSelectedElement?.type ?? null); return; }
