@@ -2453,7 +2453,7 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
 // Removes the function block whose coil or contact sits in the given cell: every cell of the circuit that belongs to the
 // block (its registry number is in the word 0 of the cell behind it) is removed like a contact or coil. With
 // options.registry the block also leaves the registry behind the circuit rows: the later entries move up and the registry
-// numbers of the remaining cells follow. Parameters and operand names of the block stay in the file.
+// numbers of the remaining cells follow. The parameter record of the block is removed with it; operand names stay in the file.
 function removeProjectBlock(buf, net, row, col, options = {}) {
   const first = scanProjectLayout(buf);
   const { fail } = first;
@@ -2507,7 +2507,20 @@ function removeProjectBlock(buf, net, row, col, options = {}) {
       if (entry && entry.k > target.k) data.setUint32(wordAt(10 * r - 1 + c + 1, 0), entry.k - 1, true);
     }
   }
-  return e60ApplyEdits(bytes, edits);
+  return removeBlockParameters(e60ApplyEdits(bytes, edits), net, target);
+}
+
+// Removes the parameter record of a block that has left the registry (timing relay or counter of an easy800 device).
+function removeBlockParameters(buf, net, entry) {
+  const counter = entry.type === COUNTER_CLASS;
+  if (!counter && !Object.values(TIMER_MODES).some(item => item.cls === entry.type)) return buf;
+  const layout = scanProjectLayout(buf);
+  const { at, size, instanceAt, recordCount } = blockParameterList(layout, net, false, counter);
+  const index = Array.from({ length: recordCount }, (_, n) => layout.view.getUint32(at + 2 + n * size + instanceAt, true)).indexOf(entry.instance);
+  if (index < 0) return buf;
+  const out = layout.src.slice();
+  new DataView(out.buffer).setUint16(at, recordCount - 1, true);
+  return e60ApplyEdits(out, [{ at: at + 2 + index * size, remove: size, insert: new Uint8Array(0) }]);
 }
 
 // Timing relay in its default mode (on-delayed): operand types 41 (T..EN, coil), 42 (T..RE, coil) and 44 (T..Q1, contact)
@@ -2554,18 +2567,11 @@ function placeProjectBlock(buf, net, row, col, block) {
   return editProjectOperand(added.buffer, net, row, col, operand, { place: true, block: true, registry: compact ? undefined : added.registry });
 }
 
-// Registry entry (easy800 only), name table entry and default parameter record of a timing relay; existing entries stay as they are.
-function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'timer', part) {
-  const counter = kind === 'counter';
-  const layout = scanProjectLayout(buf);
-  const { src, view, fail, grids, stringEnd, readNameTable, listsEnd } = layout;
+// Position of the parameter list of the timing relays (or counters) of a device: the count word, the record size, the
+// offset of the block number in a record and the number of records.
+function blockParameterList(layout, net, compact, counter) {
+  const { src, view, fail, listsEnd } = layout;
   const slot = Math.max(net, 1) - 1;
-  const grid = grids.get(slot);
-  if (!grid) fail('no grid for NET-ID ' + net);
-  const out = src.slice();
-  const data = new DataView(out.buffer);
-  const edits = [];
-  // parameter record: the list of the timing relays in the parameter set of the device
   const records = scanDeviceRecords(layout, listsEnd);
   const version = view.getUint32(108, true);
   if (!records.length || records.length > 2 || (version !== 8 && version !== 9)) fail('function blocks cannot be placed in this project');
@@ -2594,6 +2600,21 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   const recordCount = view.getUint16(at, true);
   if (recordCount > 99) fail('parameter lists not known');
   const instanceAt = compact ? 0 : 9;
+  return { at, size, instanceAt, recordCount };
+}
+
+// Registry entry (easy800 only), name table entry and default parameter record of a timing relay; existing entries stay as they are.
+function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'timer', part) {
+  const counter = kind === 'counter';
+  const layout = scanProjectLayout(buf);
+  const { src, view, fail, grids, stringEnd, readNameTable, listsEnd } = layout;
+  const slot = Math.max(net, 1) - 1;
+  const grid = grids.get(slot);
+  if (!grid) fail('no grid for NET-ID ' + net);
+  const out = src.slice();
+  const data = new DataView(out.buffer);
+  const edits = [];
+  const { at, size, instanceAt, recordCount } = blockParameterList(layout, net, compact, counter);
   const existing = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true));
   const known = existing.indexOf(number);
   let mode = requested ?? 'on-delayed';
@@ -2605,7 +2626,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   }
   if (known < 0) {
     if (existing.some(item => item >= number)) fail('the number of a new block must be larger than the numbers in use');
-    const record = Uint8Array.from((compact ? COMPACT_TIMER_RECORD : counter ? DEFAULT_COUNTER_RECORD : records.length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
+    const record = Uint8Array.from((compact ? COMPACT_TIMER_RECORD : counter ? DEFAULT_COUNTER_RECORD : scanDeviceRecords(layout, listsEnd).length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
     if (record.length !== size) fail('bad default record');
     const fields = new DataView(record.buffer);
     fields.setUint32(instanceAt, number, true);
