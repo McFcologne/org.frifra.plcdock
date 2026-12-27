@@ -102,3 +102,15 @@ test('editor places, branches, removes and joins elements and changes rows', asy
   expect(await cell(3, 1)).toBe('left+right');
   expect(await cell(4, 0)).toBe('6.1');
 });
+
+test('editor reads EASY600 with its compact grid and timer contact', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy600-timer.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  await expect.poll(() => page.evaluate(() => {
+    const circuit = editorProject?.circuits[0];
+    const timer = circuit?.rows.find(row => row.row === 1)?.columns[0]?.operand;
+    return { columns: circuit?.columnCount, type: timer?.type, number: timer?.number, name: operandName(timer) };
+  })).toEqual({columns: 7, type: 8, number: 1, name: 'T01'});
+});

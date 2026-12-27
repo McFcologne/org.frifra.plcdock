@@ -1340,7 +1340,7 @@ async function loadDeviceTable() {
 }
 
 const OPERAND_PREFIX = {
-  1: 'I', 2: 'R', 3: 'Q', 4: 'S', 5: 'P', 6: 'M', 144: 'D', 155: 'SN', 156: 'RN',
+  1: 'I', 2: 'R', 3: 'Q', 4: 'S', 5: 'P', 6: 'M', 8: 'T', 144: 'D', 155: 'SN', 156: 'RN',
   288: 'C', 290: 'H', 294: 'T', 295: 'A'
 };
 const BLOCK_OPERAND_NAME = {
@@ -1509,7 +1509,7 @@ function parseProject(buf, deviceDb = null) {
 
   function readCircuit(cells, model, annotations, code) {
     const grid = deviceDb && deviceDb.get(code) && deviceDb.get(code).grid;
-    const compact = /^EASY [57][0-9]{2}-/.test(model);
+    const compact = /^EASY [567][0-9]{2}-/.test(model);
     const columnCount = grid ? grid.cols : compact ? 7 : 9;
     const rowCount = grid ? grid.rows : compact ? 128 : 256;
     const rows = [];
@@ -2221,7 +2221,11 @@ function addProjectStation(buf, newNet, options = {}) {
   return result.buffer;
 }
 
-const isCompactModel = name => /^EASY [57][0-9]{2}-/.test(name);
+// EASY500, EASY600 and EASY700 use the seven-column, 128-row grid. EASY600 is deliberately
+// not part of compactTimerWriterModel(): its timer operand and parameter record differ from
+// the confirmed EASY500/700 representation.
+const isCompactModel = name => /^EASY [567][0-9]{2}-/.test(name);
+const compactTimerWriterModel = name => /^EASY [57][0-9]{2}-/.test(name);
 
 // A CString of the MFC archive: marker ff fe ff, length (one byte, or ff plus 16 bits from 255 characters), UTF-16LE text.
 function e60CString(text) {
@@ -2557,7 +2561,7 @@ function placeProjectBlock(buf, net, row, col, block) {
   if (fn !== undefined && !(counter && part === 'C_' && [1, 4].includes(fn))) fail('this coil function is not supported for this block');
   const model = new TextDecoder('utf-16le').decode(layout.src.subarray(layout.listsEnd + 12, layout.stringEnd(layout.listsEnd + 8)));
   const compact = isCompactModel(model);
-  if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
+  if ((!compact && !/^EASY 8/.test(model)) || (compact && !compactTimerWriterModel(model))) fail('function blocks cannot be placed in this device type yet');
   if (compact && ((mode && mode !== 'on-delayed') || counter)) fail('this block cannot be placed in this device type yet');
   if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
   const added = addProjectBlockEntry(buf, net, number, compact, mode, kind, part);
