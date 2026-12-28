@@ -113,4 +113,10 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
     const timer = circuit?.rows.find(row => row.row === 1)?.columns[0]?.operand;
     return { columns: circuit?.columnCount, type: timer?.type, number: timer?.number, name: operandName(timer) };
   })).toEqual({columns: 7, type: 8, number: 1, name: 'T01'});
+
+  // the coil of the first rung is removed, then a timing relay is placed there: the EASY600 offers six modes
+  await page.evaluate(() => editorCommit(editProjectOperand(editorBuffer, editorSelectedNet(), 1, 6, null), ''));
+  await page.locator('.ed-el[data-type="40"]').click();
+  await page.locator('.ed-hit-slot[data-row="1"][data-col="6"]').click({force: true});
+  await expect(page.locator('.ed-pop select').last().locator('option')).toHaveCount(6);
 });
