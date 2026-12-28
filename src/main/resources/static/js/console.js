@@ -1744,8 +1744,8 @@ function parseProject(buf, deviceDb = null) {
 
 // Parameter lists of easy800 projects: 16-bit counts, one list per block type, records back to back.
 // An index without a known record size ends the walk as soon as its list is not empty.
-const TIMING_MODES = { 0: 'on-delayed', 1: 'on-delayed, random', 2: 'off-delayed', 3: 'off-delayed, random', 4: 'impulse shaping',
-  5: 'flashing', 8: 'off-delayed, retriggerable', 9: 'on-delayed, retriggerable, random' };
+const TIMING_MODES = { 0: 'on-delayed', 1: 'off-delayed', 2: 'on-delayed, random', 3: 'off-delayed, random', 4: 'impulse shaping',
+  5: 'flashing', 6: 'on/off-delayed', 7: 'on/off-delayed, random', 8: 'off-delayed, retriggerable', 9: 'off-delayed, random, retriggerable' };
 const operandSlots = (labels, first) => labels.map((label, i) => [label, first + 12 * i]);
 const BLOCK_LISTS = {
   0: { name: 'AR', size: 73, display: true, modeAt: 31, modes: { 0: 'ADD', 2: 'SUB', 3: 'MUL', 4: 'DIV' }, operands: operandSlots(['I1', 'I2', 'QV'], 35) }, 1: { name: 'BV', size: 72, display: true, modeAt: 30, modes: { 1: 'AND', 2: 'OR', 3: 'XOR', 4: 'NOT' }, operands: operandSlots(['I1', 'I2'], 34) }, 2: { name: 'CP', size: 58, display: true, operands: operandSlots(['I1', 'I2'], 32) },
@@ -2530,7 +2530,18 @@ function removeBlockParameters(buf, net, entry) {
 // are the block class 40 plus 1, 2 and 4. DEFAULT_TIMER_RECORD is the parameter record that easySoft stores for a new
 // timing relay with default values (81 bytes, the block number in the dword at offset 9).
 const TIMER_CLASS = 40;
-const TIMER_MODES = { 'on-delayed': { cls: 40, mode: 0 }, flashing: { cls: 82, mode: 5 } };
+// cls: first type of the family of the mode (the registry class), mode: the value in the parameter record
+const TIMER_MODES = {
+  'on-delayed': { cls: 40, mode: 0 }, 'on-delayed-random': { cls: 52, mode: 2 }, 'off-delayed': { cls: 46, mode: 1 },
+  'off-delayed-random': { cls: 58, mode: 3 }, 'on-off-delayed': { cls: 64, mode: 6 }, 'on-off-delayed-random': { cls: 70, mode: 7 },
+  'pulse-shaping': { cls: 76, mode: 4 }, flashing: { cls: 82, mode: 5 }, 'off-delayed-retriggerable': { cls: 88, mode: 8 },
+  'off-delayed-random-retriggerable': { cls: 94, mode: 9 }
+};
+const TIMER_MODE_LABELS = {
+  'on-delayed': 'on-delayed', 'on-delayed-random': 'on-delayed, random', 'off-delayed': 'off-delayed', 'off-delayed-random': 'off-delayed, random',
+  'on-off-delayed': 'on/off-delayed', 'on-off-delayed-random': 'on/off-delayed, random', 'pulse-shaping': 'impulse shaping', flashing: 'flashing',
+  'off-delayed-retriggerable': 'off-delayed, retriggerable', 'off-delayed-random-retriggerable': 'off-delayed, random, retriggerable'
+};
 const TIMER_PARTS = { EN: [1, 'coil'], RE: [2, 'coil'], Q1: [4, 'contact'] };
 const COUNTER_CLASS = 100;
 const COUNTER_PARTS = { RE: [1, 'coil'], C_: [2, 'coil'], OF: [5, 'contact'] };
@@ -2550,7 +2561,7 @@ const DEFAULT_TIMER_RECORD = '207f0b01010000000001000000000000000000000000000000
 
 // Places a coil or contact of a timing relay with default parameters into an empty cell: the first cell of a block also
 // creates the registry entry, the name table entry and the parameter record. The new number must be larger than the
-// numbers in use. block.mode is 'on-delayed' (default) or 'flashing' (easy800 only); a contact takes the mode of the relay
+// numbers in use. block.mode is one of the keys of TIMER_MODES (easy800 only; 'on-delayed' is the default); a contact takes the mode of the relay
 // that already exists under its number. easy800 devices (one or two in a project) and easy500/easy700 devices are supported.
 function placeProjectBlock(buf, net, row, col, block) {
   const { number, part, mode, kind = 'timer', fn } = block ?? {};
@@ -4430,7 +4441,7 @@ function editorPlaceTimer(point, row, col, coil) {
   editorPopup(point, t('Timing relay') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'EN' : 'Q1', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true },
-    ...(coil && circuit.columnCount !== 7 ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions({ 'on-delayed': t('on-delayed'), flashing: t('flashing') }), value: 'on-delayed' }] : [])
+    ...(coil && circuit.columnCount !== 7 ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(Object.fromEntries(Object.entries(TIMER_MODE_LABELS).map(([key, label]) => [key, t(label)]))), value: 'on-delayed' }] : [])
   ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
 }
 
