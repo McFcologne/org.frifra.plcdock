@@ -212,6 +212,17 @@
 .ed-canvas.tool-comment .ed-hit-note, .ed-canvas .ed-hit-note.has-note { pointer-events: all; }
 .ed-canvas.tool-comment .ed-hit-note:hover, .ed-hit-note.has-note:hover { fill: color-mix(in srgb, #e0a000 25%, transparent); stroke: #e0a000; }
 .ed-canvas.tool-comment .ed-hit-cell { pointer-events: none; }
+.ed-hit-slot { cursor: pointer; }
+.ed-hit-slot:hover, .ed-hit-slot.ed-over { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--border); stroke-dasharray: 3 3; }
+.ed-hit-rowhead { cursor: pointer; }
+.ed-hit-rowhead:hover { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); }
+.ed-hit-wireh, .ed-hit-wirev { display: none; cursor: pointer; }
+.ed-canvas.tool-wire .ed-hit-wireh, .ed-canvas.tool-wire .ed-hit-wirev { display: block; stroke: var(--border); stroke-dasharray: 3 3; }
+.ed-canvas.tool-wire .ed-hit-wireh:hover, .ed-canvas.tool-wire .ed-hit-wirev:hover { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); }
+.ed-canvas.tool-wire .ed-hit-cell, .ed-canvas.tool-wire .ed-hit-slot, .ed-canvas.tool-wire .ed-hit-new, .ed-canvas.tool-comment .ed-hit-slot { pointer-events: none; }
+.ed-canvas.tool-erase .ed-hit-new { pointer-events: none; }
+.ed-canvas.tool-erase .ed-hit-slot:hover { fill: color-mix(in srgb, #d03030 14%, transparent); stroke: #d03030; }
+.ed-canvas.tool-erase .ed-hit-cell:hover { fill: color-mix(in srgb, #d03030 22%, transparent); stroke: #d03030; }
 .ed-bottom { display: flex; gap: 1rem; align-items: center; padding: .35rem .7rem; border-top: 1px solid var(--border); background: var(--surface2); color: var(--dim); font-size: .75rem; }
 #ed-file-name { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-pop { position: fixed; z-index: 50; width: 17rem; max-width: calc(100vw - 1rem); padding: .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 6px 22px rgba(0,0,0,.28); }

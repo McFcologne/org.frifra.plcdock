@@ -10,11 +10,21 @@ Example projects for checking the format notes in [E60-FORMAT.md](../../docs/ref
 | `net5.e60` | second station, NET-ID 5 | NET-ID 2 is kept as an empty spare grid, gap before the grid of slot 5 is 12 bytes |
 | `single-rung.e60` | one rung `I01 -> Q01` on the single device | only cells of row 1 change (contact in column 0, branch flags, coil in column 8) |
 | `single-rungs.e60` | four rungs on the single device | parallel contacts (Switch or Button), negated contact, set coil on a marker, impulse relay, reset coil with a series of contacts, operand names and comments |
+| `edit-series.e60` | `single-rungs.e60` with a series contact `I05` (named Series) in column C of the third rung | the contact replaces a wire cell; the cell words of its neighbours stay |
+| `edit-branch.e60` | `single-rungs.e60` with a parallel contact `M02` below `I03` | a row is inserted below row 3; row 3 column B gets the down flag, the new row the up flag and the contact in column A; the comments after row 3 move down |
+| `edit-branch-series.e60` | `edit-series.e60` with `M02` in parallel to the series contact `I05` | the branch joins in columns B and D of the new row |
+| `edit-remove-branch.e60` | `single-rungs.e60` without the parallel contact `I02` of the first rung | row 2 is deleted, the rungs behind move up by one row together with their comments; the down flag in row 1 column B is cleared |
+| `edit-delete-rung.e60` | `single-rungs.e60` without the third rung (`I03`, comment "Set marker") | row 3 is deleted, the comment of the deleted row disappears |
+| `edit-insert-row.e60` | `single-rungs.e60` with an empty row 3 | the rungs from row 3 on move down by one row, comments with them |
+| `edit-remove-contact.e60` | `single-rungs.e60` with the contact `I03` removed | the cell becomes a wire (left and right flags) |
+| `edit-wire-gap.e60` | `single-rungs.e60` with the wire between columns D and E of the third rung cut | right flag of column D and left flag of column E cleared |
 | `net5-rung.e60` | `net5.e60` plus the rung `I01 -> Q01` on NET-ID 5 | same cells in the grid of slot 5 |
 | `net5-coils-comments.e60` | `net5.e60` plus five rungs | coil functions (word 10: 1 contactor, 2 impulse relay, 3 set, 4 reset), negated contact (word 9), parallel contacts (one row each), rung comments as annotation lists, operand names (Button hall, Hall light, Night mode, ...) that the manual shows in the circuit diagram, the objects and the display pages |
 | `net5-names.e60` | `net5.e60` with device name "Hall", one named rung | the device name buffer in the device record, operand names in the cells and in the name table at the end of the file |
 | `net2-texts.e60` | `net2.e60` with the texts "Text one", "Text two", "Text three" in the three CString fields of the second device record | the three text fields sit at fixed distances (see "Device record length" in the format notes); the record grows by the text bytes only. Opened in easySoft: loads, both devices listed, none of the three texts is visible in the network view or in the printed documentation. |
 | `net2-texts-45.e60` | `net2.e60` with "Text four" and "Text five" in the fourth and fifth CString field of the second device record (fields that hold free texts in a real project) | same record layout, other fields; the record grows by the text bytes only. Opened in easySoft: loads, no text visible anywhere. |
+
+The eight `edit-*.e60` files were opened in easySoft 6.30 Pro and printed; every printout matches the "What to compare" column (test series "editor structure").
 
 Byte differences between a pair of files are the quickest way to locate a structure: for example `net2.e60` against `empty-easy819.e60` shows the added grid and record, `single-rung.e60` against the base shows the cell words of a rung.
 

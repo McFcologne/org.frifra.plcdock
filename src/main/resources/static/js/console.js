@@ -2231,7 +2231,7 @@ function e60CString(text) {
   const view = new DataView(bytes.buffer);
   let at = 4;
   if (long) { view.setUint16(at, text.length, true); at += 2; }
-  for (const char of text) { view.setUint16(at, char.charCodeAt(0), true); at += 2; }
+  for (let i = 0; i < text.length; i++, at += 2) view.setUint16(at, text.charCodeAt(i), true);
   return bytes;
 }
 
@@ -2356,31 +2356,74 @@ function projectOperandName(buf, net, type, number) {
   return entry ? new TextDecoder('utf-16le').decode(src.subarray(entry.start + 8 + (src[entry.start + 7] === 0xff ? 2 : 0), entry.end)) : '';
 }
 
-// Changes the operand in a cell of an existing Strompfad: operand = { type, number, negated, fn, label }. The cell words
-// keep their size; the name sits in the cell behind the operand and in the name table, so both follow the new operand
-// (the name of an operand that exists in the table is taken from there, a given label is written to both).
-function editProjectOperand(buf, net, row, col, operand) {
-  const { src, fail, grids, stringEnd, readNameTable } = scanProjectLayout(buf);
+// Changes, places or removes the operand in a cell of an existing Strompfad and sets the wire flags of a cell.
+// operand = { type, number, negated, fn, label } changes the operand of the cell: the cell words keep their size, and
+// the name sits in the cell behind the operand and in the name table, so both follow the new operand (the name of an
+// operand that exists in the table is taken from there, a given label is written to both). With options.place a cell
+// without operand receives the operand (a wire cell becomes a series contact; only I, Q and M, and the cell must not be
+// a vertical junction). operand = null removes an I, Q or M element: a contact leaves a wire, a coil an empty cell.
+// operand = undefined leaves the operand alone. options.wires = { up, down, left, right } sets the wire flags of a cell
+// that holds no operand.
+function editProjectOperand(buf, net, row, col, operand, options = {}) {
+  const { src, fail, grids, stringEnd, readNameTable, listsEnd } = scanProjectLayout(buf);
   const slot = Math.max(net, 1) - 1;
   const grid = grids.get(slot);
   if (!grid) fail('no grid for NET-ID ' + net);
-  const { type, number } = operand;
-  if (!Number.isInteger(type) || !Number.isInteger(number) || type < 1 || number < 1) fail('bad operand');
+  // easy500 and easy700 devices have 7 columns and 128 rows, the others 9 columns and 256 rows
+  const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  const columns = compact ? 7 : 9, rows = compact ? 128 : 256;
+  if (![row, col].every(Number.isInteger) || row < 1 || row > rows || col < 0 || col >= columns) fail('cell outside the circuit');
+  const { type, number } = operand ?? {};
+  if (operand && (!Number.isInteger(type) || !Number.isInteger(number) || type < 1 || number < 1)) fail('bad operand');
   const out = src.slice();
   const view = new DataView(out.buffer);
   const starts = [];
   for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
   const cellAt = (r, c) => starts[r * 10 - 1 + c];
   const wordAt = (r, c, index) => { const cell = cellAt(r, c); return cell + (stringEnd(cell) - cell) + 4 * index; };
-  if (!cellAt(row, col) || !view.getUint32(wordAt(row, col, 7), true)) fail('no operand in row ' + row + ', column ' + col);
-  view.setUint32(wordAt(row, col, 7), type, true);
-  view.setUint32(wordAt(row, col, 8), number, true);
-  if (operand.negated !== undefined) view.setUint32(wordAt(row, col, 9), operand.negated ? 1 : 0, true);
-  if (operand.fn !== undefined) view.setUint32(wordAt(row, col, 10), operand.fn, true);
-
+  const get = (r, c, index) => view.getUint32(wordAt(r, c, index), true);
+  const set = (r, c, index, value) => view.setUint32(wordAt(r, c, index), value, true);
+  const present = get(row, col, 7) !== 0;
+  const supported = [1, 3, 6];
   const edits = [];
+  let holds = present;
+  if (operand === null) {
+    if (!present) fail('no operand in row ' + row + ', column ' + col);
+    if (!supported.includes(get(row, col, 7))) fail('this element cannot be removed yet');
+    [6, 7, 9, 10].forEach(index => set(row, col, index, 0));
+    set(row, col, 8, 1);
+    // a contact leaves the wire that it interrupted, a coil an empty cell
+    const through = col === columns - 1 ? 0 : 1;
+    [2, 3].forEach(index => set(row, col, index, 0));
+    [4, 5].forEach(index => set(row, col, index, through));
+    const behind = cellAt(row, col + 1);
+    if (stringEnd(behind) - behind !== 4) edits.push({ at: behind, remove: stringEnd(behind) - behind, insert: e60CString('') });
+    holds = false;
+  } else if (operand) {
+    if (!present) {
+      if (!options.place) fail('no operand in row ' + row + ', column ' + col);
+      if (!supported.includes(type)) fail('only I, Q and M elements can be placed');
+      if (col === columns - 1 && type === 1) fail('an input cannot drive the coil column');
+      if (get(row, col, 2) || get(row, col, 3) || (row > 1 && get(row - 1, col, 3)) || (row < rows && get(row + 1, col, 2))) fail('the cell is a vertical junction');
+      [2, 3, 4, 5].forEach(index => set(row, col, index, 0));
+      set(row, col, 6, operand.partner ?? 0);
+      set(row, col, 9, operand.negated ? 1 : 0);
+      set(row, col, 10, col === columns - 1 ? (operand.fn ?? 1) : 0);
+    }
+    set(row, col, 7, type);
+    set(row, col, 8, number);
+    if (operand.negated !== undefined) set(row, col, 9, operand.negated ? 1 : 0);
+    if (operand.fn !== undefined) set(row, col, 10, operand.fn);
+    holds = true;
+  }
+  if (options.wires) {
+    const flags = { up: 2, down: 3, left: 4, right: 5 };
+    if (holds && Object.values(options.wires).some(Boolean)) fail('an operand cell carries no wire flags');
+    for (const [name, index] of Object.entries(flags)) if (name in options.wires) set(row, col, index, options.wires[name] ? 1 : 0);
+  }
+
   const textCell = cellAt(row, col + 1);
-  if (textCell && [1, 3, 6].includes(type) && number <= 127) {
+  if (operand && textCell && [1, 3, 6].includes(type) && number <= 127) {
     const table = readNameTable();
     if (table) {
       const key = slot + ':' + ((number << 9) | type);
@@ -2403,6 +2446,111 @@ function editProjectOperand(buf, net, row, col, operand) {
     }
   }
   return e60ApplyEdits(out, edits);
+}
+
+// Inserts blank rows before `row` (count > 0) or deletes -count rows from `row` on (count < 0) in the circuit of a
+// station. The rows behind move with their cells and comments. A vertical bus that crosses an insertion point continues
+// through the new rows. The last rows of the grid must be free for an insertion; a deletion must not remove the first
+// row of a bus whose lower rows stay (delete the whole rung instead), and a bus that ended in the deleted rows ends at
+// the row above.
+function shiftProjectRows(buf, net, row, count) {
+  const { src, view, fail, grids, stringEnd, listsEnd } = scanProjectLayout(buf);
+  const slot = Math.max(net, 1) - 1;
+  const grid = grids.get(slot);
+  if (!grid) fail('no grid for NET-ID ' + net);
+  const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  const columns = compact ? 7 : 9, rows = compact ? 128 : 256;
+  if (!Number.isInteger(row) || !Number.isInteger(count) || !count) fail('bad row change');
+  const n = Math.abs(count);
+  if (row < 1 || row + (count > 0 ? n - 1 : 0) > rows || (count < 0 && row + n - 1 > rows)) fail('rows outside the circuit');
+  const starts = [];
+  for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
+  const rowStart = r => starts[10 * r - 1];
+  const cellWord = (r, c, index) => { const cell = starts[10 * r - 1 + c]; return view.getUint32(cell + (stringEnd(cell) - cell) + 4 * index, true); };
+  const blankCell = (r, c) => {
+    const cell = starts[10 * r - 1 + c];
+    return stringEnd(cell) - cell === 4 && [0, 1, 2, 3, 4, 5, 6, 7, 9, 10].every(index => cellWord(r, c, index) === 0);
+  };
+  const blankRow = r => Array.from({ length: 10 }, (_, c) => c).every(c => blankCell(r, c));
+  // the vertical links between the rows above and below the change
+  const above = row - 1, below = count > 0 ? row : row + n;
+  const links = Array.from({ length: columns }, (_, c) => [above >= 1 && cellWord(above, c, 3) !== 0, below <= rows && cellWord(below, c, 2) !== 0]);
+
+  const parts = [src.subarray(0, rowStart(row))];
+  if (count > 0) {
+    if (row > rows - n + 1) fail('no free rows left');
+    for (let r = rows - n + 1; r <= rows; r++) if (!blankRow(r)) fail('no free rows left');
+    parts.push(src.subarray(rowStart(rows - n + 1), rowStart(rows + 1)), src.subarray(rowStart(row), rowStart(rows - n + 1)));
+  } else {
+    if (links.some(([upper, lower]) => !upper && lower)) fail('the rows start a branch of the rung; delete the whole rung');
+    let template = null;
+    for (let r = rows; r >= 1 && !template; r--) {
+      for (let c = 0; c < 10 && !template; c++) {
+        const cell = starts[10 * r - 1 + c];
+        if (blankCell(r, c)) template = src.slice(cell, cell + 48);
+      }
+    }
+    if (!template) fail('no blank cell to copy');
+    new DataView(template.buffer).setUint32(36, 1, true);
+    parts.push(src.subarray(rowStart(row + n), rowStart(rows + 1)));
+    for (let i = 0; i < 10 * n; i++) parts.push(template);
+  }
+  parts.push(src.subarray(rowStart(rows + 1)));
+  const moved = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  parts.reduce((at, part) => { moved.set(part, at); return at + part.length; }, 0);
+
+  const next = scanProjectLayout(moved.buffer);
+  const out = moved.slice();
+  const view2 = new DataView(out.buffer);
+  const starts2 = [];
+  for (let p = next.grids.get(slot).start; p < next.grids.get(slot).end; p = next.stringEnd(p) + 44) starts2.push(p);
+  const setWord = (r, c, index, value) => { const cell = starts2[10 * r - 1 + c]; view2.setUint32(cell + (next.stringEnd(cell) - cell) + 4 * index, value, true); };
+  links.forEach(([upper, lower], c) => {
+    if (count > 0 && upper && lower) {
+      for (let r = row; r < row + n; r++) { setWord(r, c, 2, 1); setWord(r, c, 3, 1); }
+    } else if (count < 0 && upper && !lower) setWord(above, c, 3, 0);
+  });
+
+  // The comments of the station follow their rows; those of deleted rows disappear.
+  const edits = [];
+  for (const entry of next.lists[slot]) {
+    if (!entry.flag || entry.row < row) continue;
+    const end = next.stringEnd(entry.at + 4);
+    if (count > 0 && entry.row + n > rows) fail('a comment would leave the circuit');
+    if (count < 0 && entry.row < row + n) { edits.push({ at: entry.at, remove: end + 32 - entry.at, insert: new Uint8Array(4) }); continue; }
+    const frame = [0, 1, 2, 3].map(i => view2.getUint32(end + 4 * i, true));
+    const pitch = frame[3] - frame[1] === 33 ? 126 : 78, base = pitch === 126 ? 36 : 22;
+    if (frame[1] !== base + pitch * entry.row) fail('a comment frame has an unknown scale');
+    view2.setUint32(end + 4, frame[1] + pitch * count, true);
+    view2.setUint32(end + 12, frame[3] + pitch * count, true);
+    view2.setUint32(end + 28, entry.row + count, true);
+  }
+  return e60ApplyEdits(out, edits);
+}
+
+// Adds a contact in parallel to the contact at (row, col): a row is inserted below, the contact goes into it and the
+// wire cells on both sides of the original contact (the rail on the left for column A) are joined to it. A bus that
+// already runs through these columns continues through the new row. The cells beside the contact must be wires.
+function addProjectBranch(buf, net, row, col, operand) {
+  const { src, view, fail, grids, stringEnd, listsEnd } = scanProjectLayout(buf);
+  const grid = grids.get(Math.max(net, 1) - 1);
+  if (!grid) fail('no grid for NET-ID ' + net);
+  const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  const columns = compact ? 7 : 9;
+  const starts = [];
+  for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
+  const word = (r, c, index) => { const cell = starts[10 * r - 1 + c]; return view.getUint32(cell + (stringEnd(cell) - cell) + 4 * index, true); };
+  if (col < 0 || col >= columns - 1 || !word(row, col, 7)) fail('a branch needs a contact');
+  const left = col - 1, right = col + 1;
+  if (right >= columns - 1) fail('no wire cell right of the contact');
+  const wire = (c, flag) => !word(row, c, 7) && word(row, c, flag);
+  if (!wire(right, 4) || (left >= 0 && !wire(left, 5))) fail('the contact has no wire cells beside it');
+  let out = shiftProjectRows(buf, net, row + 1, 1);
+  const wires = (r, c, flags) => { out = editProjectOperand(out, net, r, c, undefined, { wires: flags }); };
+  wires(row, right, { down: 1 });
+  wires(row + 1, right, { up: 1, left: 1 });
+  if (left >= 0) { wires(row, left, { down: 1 }); wires(row + 1, left, { up: 1, right: 1 }); }
+  return editProjectOperand(out, net, row + 1, col, operand, { place: true });
 }
 
 // Sets the comment of a row: a new text replaces the old one (its frame and style stay), an empty text removes the
@@ -3809,8 +3957,19 @@ function renderCircuitSvg(circuit, target, options = {}) {
     for (let r = 1; r < newRow; r++) noteRows.add(r);
     for (const r of noteRows) hit('note', r, -1, railLeft, lineY(r) + 29, railRight - railLeft, 18, noteRows.has(r) && circuit.annotations.some(note => note.row === r) ? ' has-note' : '');
     for (const [r, row] of rowData) {
-      row.forEach((cell, col) => { if (cell.operand) hit('cell', r, col, columnX(col) - 45, lineY(r) - 25, 90, 50); });
+      row.forEach((cell, col) => {
+        if (cell.operand) hit('cell', r, col, columnX(col) - 45, lineY(r) - 25, 90, 50);
+        else hit('slot', r, col, columnX(col) - 45, lineY(r) - 25, 90, 50);
+      });
     }
+    // the wire tool's edge areas lie on top of the cell areas
+    for (const [r, row] of rowData) {
+      row.forEach((cell, col) => {
+        if (col < columns - 1) hit('wireh', r, col, columnX(col) + 30, lineY(r) - 12, 40, 24);
+        if (rowData.has(r + 1)) hit('wirev', r, col, columnX(col) - 12, lineY(r) + 10, 24, rowHeight - 20);
+      });
+    }
+    for (let r = 1; r <= newRow; r++) hit('rowhead', r, -1, 0, lineY(r) - 14, railLeft - 6, 28);
     hit('new', newRow, -1, railLeft + 4, lineY(newRow) - 26, railRight - railLeft - 8, 52);
     add('text', { x: (railLeft + railRight) / 2, y: lineY(newRow) + 4, 'text-anchor': 'middle', class: 'pl-text', 'pointer-events': 'none' }, t('Drop an element here to add a rung'));
   }
@@ -3872,19 +4031,25 @@ function editorStatus(message, error = false) {
 }
 
 function editorSetTool(tool) {
+  // a second click on the active tool switches back to Select
+  if (tool === editorTool && tool !== 'select') tool = 'select';
   editorTool = tool;
   document.querySelectorAll('.ed-tools [data-tool]').forEach(node => {
     node.classList.toggle('active', node.dataset.tool === tool);
     node.setAttribute('aria-pressed', String(node.dataset.tool === tool));
   });
-  document.getElementById('ed-canvas').classList.toggle('tool-comment', tool === 'comment');
-  editorStatus(tool === 'comment' ? t('Click a row to write or change its comment.') : t('Click an element or drop one from the palette to change it.'));
+  const canvas = document.getElementById('ed-canvas');
+  ['comment', 'wire', 'erase'].forEach(name => canvas.classList.toggle('tool-' + name, tool === name));
+  editorStatus(tool === 'comment' ? t('Click a row to write or change its comment.')
+    : tool === 'wire' ? t('Click the edge between two cells to join or separate them.')
+    : tool === 'erase' ? t('Click an element or a wire to remove it.')
+    : t('Click an element or drop one from the palette to change it.'));
 }
 
 function editorClosePopup() { document.querySelector('.ed-pop')?.remove(); }
 
 // A small form next to the click. fields: { key, label, kind: select|number|check|text|area, options: [[value, label]], value, half }.
-function editorPopup(point, title, fields, apply, onChange = null) {
+function editorPopup(point, title, fields, apply, onChange = null, actions = []) {
   editorClosePopup();
   const pop = document.createElement('form');
   pop.className = 'ed-pop';
@@ -3920,6 +4085,11 @@ function editorPopup(point, title, fields, apply, onChange = null) {
   buttons.className = 'ed-pop-buttons';
   const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: t('Cancel') });
   cancel.onclick = editorClosePopup;
+  for (const action of actions) {
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: action.label });
+    button.onclick = () => { editorClosePopup(); try { action.run(); } catch (error) { editorStatus(error.message, true); } };
+    buttons.appendChild(button);
+  }
   buttons.append(cancel, Object.assign(document.createElement('button'), { type: 'submit', className: 'btn primary', textContent: t('Apply') }));
   pop.appendChild(buttons);
   pop.addEventListener('submit', event => {
@@ -3927,7 +4097,7 @@ function editorPopup(point, title, fields, apply, onChange = null) {
     const values = {};
     for (const field of fields) {
       const input = inputs[field.key];
-      values[field.key] = field.kind === 'check' ? input.checked : field.kind === 'select' || field.kind === 'number' ? Number(input.value) : input.value.trim();
+      values[field.key] = field.kind === 'check' ? input.checked : field.kind === 'number' || (field.kind === 'select' && input.value !== '' && !isNaN(Number(input.value))) ? Number(input.value) : field.kind === 'select' ? input.value : input.value.trim();
     }
     editorClosePopup();
     try { apply(values); } catch (error) { editorStatus(error.message, true); }
@@ -3948,30 +4118,93 @@ function editorNameFor(type, number) {
   return Number.isInteger(number) && number >= 1 && number <= 127 ? projectOperandName(editorBuffer, editorSelectedNet(), type, number) : '';
 }
 
-function editorEditOperand(point, row, col, operand, coil, preset) {
+// operand = null places a new element into an empty or wire cell; mode 'branch' adds it in parallel to the contact at
+// (row, col) instead. An existing element can also be removed (it leaves a wire) or get a parallel contact.
+function editorEditOperand(point, row, col, operand, coil, preset, mode = null) {
+  const fresh = !operand || mode === 'branch';
+  const current = operand ?? { type: 1, number: 1, negated: false, fn: 1, text: '' };
   const types = coil ? EDITOR_COILS : EDITOR_CONTACTS;
-  if (!(operand.type in types) || (coil && !(operand.fn in EDITOR_COIL_FUNCTIONS))) {
+  if (!fresh && (!(current.type in types) || (coil && !(current.fn in EDITOR_COIL_FUNCTIONS)))) {
     editorStatus(t('This element cannot be changed yet.'), true);
     return;
   }
   const net = editorSelectedNet();
+  const shownType = preset in types ? preset : (fresh && !(current.type in types)) ? Number(Object.keys(types)[0]) : current.type;
+  const number = fresh ? 1 : current.number;
   const fields = [
-    { key: 'type', label: t('Type'), kind: 'select', options: editorOptions(types), value: preset in types ? preset : operand.type, half: true },
-    { key: 'number', label: t('Number'), kind: 'number', value: operand.number, half: true }
+    { key: 'type', label: t('Type'), kind: 'select', options: editorOptions(types), value: shownType, half: true },
+    { key: 'number', label: t('Number'), kind: 'number', value: number, half: true }
   ];
-  if (coil) fields.push({ key: 'fn', label: t('Function'), kind: 'select', options: editorOptions(EDITOR_COIL_FUNCTIONS), value: operand.fn });
-  else fields.push({ key: 'negated', label: t('Negated contact'), kind: 'check', value: operand.negated });
-  const shownType = preset in types ? preset : operand.type;
-  fields.push({ key: 'label', label: t('Name'), kind: 'text', value: shownType === operand.type ? operand.text : editorNameFor(shownType, operand.number) });
-  editorPopup(point, (coil ? t('Coil') : t('Contact')) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
-    const next = { type: values.type, number: values.number, label: values.label !== operand.text ? values.label : undefined };
+  if (coil) fields.push({ key: 'fn', label: t('Function'), kind: 'select', options: editorOptions(EDITOR_COIL_FUNCTIONS), value: fresh ? 1 : current.fn });
+  else fields.push({ key: 'negated', label: t('Negated contact'), kind: 'check', value: fresh ? false : current.negated });
+  fields.push({ key: 'label', label: t('Name'), kind: 'text', value: !fresh && shownType === current.type ? current.text : editorNameFor(shownType, number) });
+  const title = mode === 'branch' ? t('Parallel contact') : (coil ? t('Coil') : t('Contact'));
+  const actions = [];
+  if (operand && mode !== 'branch') {
+    actions.push({ label: t('Remove'), run: () => editorCommit(editProjectOperand(editorBuffer, net, row, col, null), t('Element removed.')) });
+    if (!coil) actions.push({ label: t('Parallel contact'), run: () => editorEditOperand(point, row, col, operand, false, null, 'branch') });
+  }
+  editorPopup(point, title + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
+    const next = { type: values.type, number: values.number, label: fresh ? (values.label || undefined) : (values.label !== current.text ? values.label : undefined) };
     if (coil) next.fn = values.fn; else next.negated = values.negated;
-    editorCommit(editProjectOperand(editorBuffer, net, row, col, next), t('Element changed.'));
+    if (mode === 'branch') editorCommit(addProjectBranch(editorBuffer, net, row, col, next), t('Branch added.'));
+    else if (!operand) editorCommit(editProjectOperand(editorBuffer, net, row, col, next, { place: true }), t('Element placed.'));
+    else editorCommit(editProjectOperand(editorBuffer, net, row, col, next), t('Element changed.'));
   }, (changed, inputs) => {
     // another operand brings the name that the project already holds for it
     if (changed !== inputs.type && changed !== inputs.number) return;
     inputs.label.value = editorNameFor(Number(inputs.type.value), Number(inputs.number.value));
+  }, actions);
+}
+
+// Menu of a row number: insert a row, delete a row or the whole rung (the rows that are joined by vertical wires).
+function editorRowMenu(point, row) {
+  const circuit = editorProject.circuits.find(item => item.net === editorSelectedNet());
+  const cells = r => circuit.rows.find(item => item.row === r)?.columns ?? [];
+  let first = row, last = row;
+  while (first > 1 && cells(first - 1).some(cell => cell.down)) first--;
+  while (cells(last).some(cell => cell.down)) last++;
+  const options = [['above', t('Insert row above')], ['below', t('Insert row below')]];
+  if (cells(row).length) options.push(['row', t('Delete row')], ['rung', t('Delete rung') + ' (' + first + (last > first ? '–' + last : '') + ')']);
+  editorPopup(point, t('Row') + ' ' + String(row).padStart(3, '0'), [{ key: 'action', label: t('Action'), kind: 'select', options, value: 'above' }], values => {
+    const net = editorSelectedNet();
+    const change = { above: [row, 1], below: [row + 1, 1], row: [row, -1], rung: [first, first - last - 1] }[values.action];
+    editorCommit(shiftProjectRows(editorBuffer, net, ...change), t('Rows changed.'));
   });
+}
+
+// The eraser on a cell without element removes its wires, including the matching ends in the neighbouring cells.
+function editorEraseWire(row, col) {
+  const circuit = editorProject.circuits.find(item => item.net === editorSelectedNet());
+  const cell = (r, c) => circuit.rows.find(item => item.row === r)?.columns[c];
+  const net = editorSelectedNet();
+  const here = cell(row, col);
+  if (!here || !(here.up || here.down || here.left || here.right)) { editorStatus(t('There is no wire here.'), true); return; }
+  let next = editProjectOperand(editorBuffer, net, row, col, undefined, { wires: { up: false, down: false, left: false, right: false } });
+  for (const [r, c, side] of [[row - 1, col, 'down'], [row + 1, col, 'up'], [row, col - 1, 'right'], [row, col + 1, 'left']]) {
+    const other = cell(r, c);
+    if (other && !other.operand && other[side]) next = editProjectOperand(next, net, r, c, undefined, { wires: { [side]: false } });
+  }
+  editorCommit(next, t('Wire removed.'));
+}
+
+// The wire tool joins or separates two neighbouring cells. Operands next to each other are always connected; a vertical
+// connection needs wire cells on both sides.
+function editorToggleWire(row, col, vertical) {
+  const circuit = editorProject.circuits.find(item => item.net === editorSelectedNet());
+  const cell = (r, c) => circuit.rows.find(item => item.row === r)?.columns[c];
+  const [r2, c2] = vertical ? [row + 1, col] : [row, col + 1];
+  const a = cell(row, col), b = cell(r2, c2);
+  if (!a || !b) { editorStatus(t('There is no cell on the other side.'), true); return; }
+  if (vertical && (a.operand || b.operand)) { editorStatus(t('A contact or coil has no vertical connection.'), true); return; }
+  if (!vertical && a.operand && b.operand) { editorStatus(t('Operands next to each other are always connected.'), true); return; }
+  const first = vertical ? 'down' : 'right', second = vertical ? 'up' : 'left';
+  const joined = [a.operand ? 0 : a[first], b.operand ? 0 : b[second]].some(Boolean);
+  const net = editorSelectedNet();
+  let next = editorBuffer;
+  if (!a.operand) next = editProjectOperand(next, net, row, col, undefined, { wires: { [first]: !joined } });
+  if (!b.operand) next = editProjectOperand(next, net, r2, c2, undefined, { wires: { [second]: !joined } });
+  editorCommit(next, t('Connection changed.'));
 }
 
 function editorEditComment(point, row) {
@@ -4041,7 +4274,7 @@ function editorSetupDragAndDrop() {
   const roleFor = (payload, hit) => hit.dataset.kind === 'new'
     ? (payload.roles.includes('coil') ? 'coil' : 'contact')
     : isCoilCell(hit) ? 'coil' : 'contact';
-  const accepts = (hit, payload = editorDragging) => !!hit && !!payload && (hit.dataset.kind === 'new' || hit.dataset.kind === 'cell') && payload.roles.includes(roleFor(payload, hit));
+  const accepts = (hit, payload = editorDragging) => !!hit && !!payload && ['new', 'cell', 'slot'].includes(hit.dataset.kind) && payload.roles.includes(roleFor(payload, hit));
   const cellOf = hit => {
     const circuit = editorProject.circuits.find(item => item.net === editorSelectedNet());
     return circuit.rows.find(item => item.row === Number(hit.dataset.row))?.columns[Number(hit.dataset.col)];
@@ -4049,7 +4282,7 @@ function editorSetupDragAndDrop() {
   const applyPalette = (payload, hit, point) => {
     const kind = roleFor(payload, hit);
     if (hit.dataset.kind === 'new') editorAddRung(point, { kind, type: payload.type });
-    else editorEditOperand(point, Number(hit.dataset.row), Number(hit.dataset.col), cellOf(hit).operand, kind === 'coil', payload.type);
+    else editorEditOperand(point, Number(hit.dataset.row), Number(hit.dataset.col), cellOf(hit).operand ?? null, kind === 'coil', payload.type);
   };
   canvas.addEventListener('dragover', event => {
     const hit = event.target.closest?.('.ed-hit');
@@ -4073,6 +4306,15 @@ function editorSetupDragAndDrop() {
     const hit = event.target.closest?.('.ed-hit');
     if (!hit || !editorProject) return;
     const point = { x: event.clientX, y: event.clientY };
+    const kind = hit.dataset.kind, at = [Number(hit.dataset.row), Number(hit.dataset.col)];
+    try {
+      if (kind === 'wireh' || kind === 'wirev') { if (editorTool === 'wire') editorToggleWire(...at, kind === 'wirev'); return; }
+      if (kind === 'rowhead') { editorRowMenu(point, at[0]); return; }
+      if (editorTool === 'wire') return;
+      if (editorTool === 'erase' && kind === 'cell') { editorCommit(editProjectOperand(editorBuffer, editorSelectedNet(), ...at, null), t('Element removed.')); return; }
+      if (editorTool === 'erase' && kind === 'slot') { editorEraseWire(...at); return; }
+    } catch (error) { editorStatus(error.message, true); return; }
+    if (kind === 'slot') { editorEditOperand(point, ...at, null, isCoilCell(hit), editorSelectedElement?.type ?? null); return; }
     if (editorSelectedElement && accepts(hit, editorSelectedElement)) applyPalette(editorSelectedElement, hit, point);
     else if (hit.dataset.kind === 'new') editorAddRung(point);
     else if (hit.dataset.kind === 'note') editorEditComment(point, Number(hit.dataset.row));
