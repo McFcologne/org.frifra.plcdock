@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
-- E60 editor (experimental): elements can be placed into empty and wire cells (series contacts) and removed, a contact gets a parallel contact below it, two neighbouring cells can be joined or separated with the wire tool, and rows or whole rungs can be inserted and deleted; comments move with their rows. A modified copy still has to be checked in easySoft. The eraser also removes wires. The edited example files print as expected in easySoft 6.30 Pro. A function block (timing relay, counter, text display, comparator, boolean operation) can be removed as a whole with its registry entry; only timing relays and counters can be placed so far, and no block can be edited yet. A timing relay (on-delayed, default parameters) can be placed from the palette in easy500, easy600, easy700 and easy800 devices (also two easy800 devices in a network), in easy800 devices also in the other nine operating modes (easy500 and easy700: the other seven, easy600: the other five), and a counter in easy800 devices; times and values are then set in easySoft. Removing a block also removes its parameters.
+- E60 editor (experimental): elements can be placed into empty and wire cells (series contacts) and removed, a contact gets a parallel contact below it, two neighbouring cells can be joined or separated with the wire tool, and rows or whole rungs can be inserted and deleted; comments move with their rows. The eraser also removes wires. A modified copy still has to be checked in easySoft. The edited example files print as expected in easySoft 6.30 Pro.
+- E60 editor, function blocks: a block (timing relay, counter, text display, comparator, boolean operation) can be removed as a whole with its registry entry and its parameters. Timing relays can be placed from the palette in easy500, easy600, easy700 and easy800 devices (also two easy800 devices in a network): in all ten operating modes in easy800 devices, in the first eight in easy500 and easy700, in the first six in easy600. Counters can be placed in easy800 devices. Times and values are then set in easySoft; no block can be edited yet, and the other block types cannot be placed yet.
+- Build and dependency updates: Spring Boot 4.2.1, Apache MINA SSHD 2.21.0, Maven 3.10.2 in the Docker build, and updated Playwright packages.
 
 ## 0.8.0
 
