@@ -113,4 +113,8 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
     const timer = circuit?.rows.find(row => row.row === 1)?.columns[0]?.operand;
     return { columns: circuit?.columnCount, type: timer?.type, number: timer?.number, name: operandName(timer) };
   })).toEqual({columns: 7, type: 8, number: 1, name: 'T01'});
+
+  await page.locator('.ed-el[data-type="40"]').click();
+  await page.locator('.ed-hit-slot[data-row="2"][data-col="0"]').click({force: true});
+  await expect(page.locator('.ed-pop select').last().locator('option')).toHaveCount(6);
 });

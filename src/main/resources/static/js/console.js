@@ -4440,6 +4440,8 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
 function editorPlaceTimer(point, row, col, coil) {
   const net = editorSelectedNet();
   const circuit = editorProject.circuits.find(item => item.net === net);
+  const device = editorProject.configuredDevices.find(item => item.net === net);
+  const highestMode = circuit.columnCount !== 7 ? Infinity : isEasy600(device?.model ?? '') ? 5 : 7;
   const used = [];
   for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && ([COMPACT_TIMER_TYPE, EASY600_TIMER_TYPE].includes(cell.operand.type) && circuit.columnCount === 7 || Object.values(TIMER_MODES).some(({ cls }) => cell.operand.type > cls && cell.operand.type <= cls + 8))) used.push(cell.operand.number);
   for (const entry of editorProject.blockParametersByNet?.[net] ?? editorProject.blockParameters ?? []) if (entry.name === 'T') used.push(entry.number);
@@ -4449,7 +4451,7 @@ function editorPlaceTimer(point, row, col, coil) {
   editorPopup(point, t('Timing relay') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'EN' : 'Q1', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true },
-    ...(coil ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => circuit.columnCount !== 7 || TIMER_MODES[key].mode <= 7).map(([key, label]) => [key, t(label)]))), value: 'on-delayed' }] : [])
+    ...(coil ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= highestMode).map(([key, label]) => [key, t(label)]))), value: 'on-delayed' }] : [])
   ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
 }
 
