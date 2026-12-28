@@ -2575,8 +2575,8 @@ function placeProjectBlock(buf, net, row, col, block) {
   const model = new TextDecoder('utf-16le').decode(layout.src.subarray(layout.listsEnd + 12, layout.stringEnd(layout.listsEnd + 8)));
   const compact = isCompactModel(model);
   if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
-  // the compact devices have the first eight modes; the EASY600 record is only known for the default mode
-  if (compact && (counter || (mode && mode !== 'on-delayed' && (isEasy600(model) || TIMER_MODES[mode].mode > 7)))) fail('this block cannot be placed in this device type yet');
+  // the compact devices have the first eight modes, the EASY600 the first six
+  if (compact && (counter || (mode && TIMER_MODES[mode].mode > (isEasy600(model) ? 5 : 7)))) fail('this block cannot be placed in this device type yet');
   if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
   const added = addProjectBlockEntry(buf, net, number, compact, mode, kind, part);
   const operand = compact
@@ -2656,6 +2656,8 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
       fields.setUint32(0x21, TIMER_MODES[mode].mode, true);
       record[4] = 2;
     }
+    // EASY600: the mode is the byte at offset 5
+    if (easy600 && TIMER_MODES[mode].mode) record[5] = TIMER_MODES[mode].mode;
     if (compact && !easy600 && TIMER_MODES[mode].mode) {
       // EASY500/700: the mode is the dword at offset 4; the modes with a second time (5, 6, 7) also fill I2 (dword at 16, flag at 29)
       fields.setUint32(4, TIMER_MODES[mode].mode, true);
