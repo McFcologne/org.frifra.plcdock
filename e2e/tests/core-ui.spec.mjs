@@ -122,6 +122,7 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
 
   // the placed relay gets its mode and time range changed and a set value entered in the parameter popup
   await page.locator('.ed-pop select').last().selectOption({label: 'flashing'});
+  await page.locator('.ed-pop input[type=number]').fill('1');
   await page.locator('.ed-pop button[type=submit]').click();
   await expect(page.locator('#ed-status')).toContainText('Function block placed');
   await page.locator('.ed-hit-cell[data-row="1"][data-col="6"]').click({force: true});
@@ -271,4 +272,37 @@ test('editor reads and writes the time switches of easy500/600/700 and easy800',
     const buf = setSwitchParameters(editorBuffer, net, 'HY', 2, {channels: [{on: {year: null, month: 5, day: 2}, off: {year: 2031, month: 10, day: 31}}, null, null, null]});
     return readSwitchParameters(buf, net, 'HY', 2).channels[0];
   })).toEqual({on: {year: null, month: 5, day: 2}, off: {year: 2031, month: 10, day: 31}});
+});
+
+test('editor places and removes counters and timing relays of easy500/600/700', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy600-timers-counters-switches.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  const state = () => page.evaluate(() => {
+    const net = editorSelectedNet(), value = fn => { try { return fn(); } catch (error) { return null; } };
+    return {
+      switches: [1, 2, 3].map(number => readSwitchParameters(editorBuffer, net, 'H', number).channels.filter(Boolean).length),
+      counters: [1, 2].map(number => value(() => readCounterParameters(editorBuffer, net, number).value)),
+      timers: [1, 2].map(number => value(() => readTimerParameters(editorBuffer, net, number).i1))
+    };
+  });
+  expect(await state()).toEqual({switches: [1, 2, 4], counters: [123, 9], timers: [12000, 3500]});
+  // a block is removed with its cells and its stored parameters; the other blocks and the time switches stay
+  await page.locator('.ed-hit-cell[data-row="4"][data-col="6"]').click({force: true});
+  await page.getByRole('button', {name: 'Remove function block'}).click();
+  await expect(page.locator('#ed-status')).toContainText('Function block removed');
+  await page.locator('.ed-hit-cell[data-row="6"][data-col="6"]').click({force: true});
+  await page.getByRole('button', {name: 'Remove function block'}).click();
+  expect(await state()).toEqual({switches: [1, 2, 4], counters: [0, 9], timers: [null, 3500]});
+  // a counter is placed from the palette; its set value is stored on the first change
+  await page.locator('.ed-el[data-type="100"]').click();
+  await page.locator('.ed-hit-slot[data-row="6"][data-col="6"]').click({force: true});
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Function block placed');
+  await page.locator('.ed-hit-cell[data-row="6"][data-col="6"]').click({force: true});
+  await page.locator('.ed-pop input[type=text]').first().fill('42');
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Parameters changed');
+  expect((await state()).counters).toEqual([42, 9]);
 });

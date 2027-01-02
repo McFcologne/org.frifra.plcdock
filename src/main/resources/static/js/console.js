@@ -2400,7 +2400,7 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
     [2, 3].forEach(index => set(row, col, index, 0));
     [4, 5].forEach(index => set(row, col, index, through));
     const behind = cellAt(row, col + 1);
-    if (options.block) set(row, col + 1, 0, 0); // the registry number of a function block
+    if (options.block && !options.compact) set(row, col + 1, 0, 0); // the registry number of a function block
     if (stringEnd(behind) - behind !== 4) edits.push({ at: behind, remove: stringEnd(behind) - behind, insert: e60CString('') });
     holds = false;
   } else if (operand) {
@@ -2463,7 +2463,7 @@ function removeProjectBlock(buf, net, row, col, options = {}) {
   const slot = Math.max(net, 1) - 1;
   if (!first.grids.get(slot)) fail('no grid for NET-ID ' + net);
   const compact = isCompactModel(new TextDecoder('utf-16le').decode(first.src.subarray(first.listsEnd + 12, first.stringEnd(first.listsEnd + 8))));
-  if (compact) fail('this grid has no function block registry');
+  if (compact) return removeCompactBlock(buf, net, row, col);
   const columns = 9, rows = 256, base = 10 * 257 - 1;
   const view = layout => ({ cells: (() => { const g = layout.grids.get(slot), list = []; for (let p = g.start; p < g.end; p = layout.stringEnd(p) + 44) list.push(p); return list; })(), layout });
   const word = (v, index, w) => { const cell = v.cells[index]; return v.layout.view.getUint32(cell + (v.layout.stringEnd(cell) - cell) + 4 * w, true); };
@@ -2511,6 +2511,38 @@ function removeProjectBlock(buf, net, row, col, options = {}) {
     }
   }
   return removeBlockParameters(e60ApplyEdits(bytes, edits), net, target);
+}
+
+// EASY500/600/700: a timing relay or counter is the operand type and number of its cells (no registry). All cells of the block and its
+// parameter record, if there is one, are removed.
+function removeCompactBlock(buf, net, row, col) {
+  const layout = scanProjectLayout(buf);
+  const { src, view, fail, grids, stringEnd, listsEnd } = layout;
+  const grid = grids.get(Math.max(net, 1) - 1);
+  if (!grid) fail('no grid for NET-ID ' + net);
+  const starts = [];
+  for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
+  const word = (r, c, index) => { const cell = starts[r * 10 - 1 + c]; return view.getUint32(cell + (stringEnd(cell) - cell) + 4 * index, true); };
+  const easy600 = isEasy600(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  const timerType = easy600 ? EASY600_TIMER_TYPE : COMPACT_TIMER_TYPE, counterType = easy600 ? EASY600_COUNTER_TYPE : COMPACT_COUNTER_TYPE;
+  const type = word(row, col, 7), number = word(row, col, 8);
+  if (type !== timerType && type !== counterType) fail('no function block in row ' + row + ', column ' + col);
+  let out = buf;
+  for (let r = 1; r <= 128; r++) {
+    for (let c = 0; c < 7; c++) {
+      if (word(r, c, 7) === type && word(r, c, 8) === number) out = editProjectOperand(out, net, r, c, null, { block: true, compact: true });
+    }
+  }
+  // the parameter record
+  const after = scanProjectLayout(out);
+  const counter = type === counterType;
+  const list = counter ? compactCounterList(after, net) : blockParameterList(after, net, true, false);
+  const readInstance = place => after.view.getUint32(place, true);
+  const index = Array.from({ length: list.recordCount }, (_, n) => readInstance(list.at + 2 + n * list.size + list.instanceAt)).indexOf(number);
+  if (index < 0) return out;
+  const bytes = after.src.slice();
+  new DataView(bytes.buffer).setUint16(list.at, list.recordCount - 1, true);
+  return e60ApplyEdits(bytes, [{ at: list.at + 2 + index * list.size, remove: list.size, insert: new Uint8Array(0) }]);
 }
 
 // Removes the parameter record of a block that has left the registry (timing relay or counter of an easy800 device).
@@ -2576,8 +2608,13 @@ function placeProjectBlock(buf, net, row, col, block) {
   const compact = isCompactModel(model);
   if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
   // the compact devices have the first eight modes, the EASY600 the first six
-  if (compact && (counter || (mode && TIMER_MODES[mode].mode > (isEasy600(model) ? 5 : 7)))) fail('this block cannot be placed in this device type yet');
+  if (compact && !counter && mode && TIMER_MODES[mode].mode > (isEasy600(model) ? 5 : 7)) fail('this block cannot be placed in this device type yet');
   if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
+  // a counter of the compact devices has no parameter record until a value is edited: the cells are all there is to place
+  if (compact && counter) {
+    const operand = { type: isEasy600(model) ? EASY600_COUNTER_TYPE : COMPACT_COUNTER_TYPE, number, negated: false, fn: part === 'C_' ? 7 : part === 'RE' ? 4 : 0 };
+    return editProjectOperand(buf, net, row, col, operand, { place: true, block: true });
+  }
   const added = addProjectBlockEntry(buf, net, number, compact, mode, kind, part);
   const operand = compact
     ? { type: isEasy600(model) ? EASY600_TIMER_TYPE : COMPACT_TIMER_TYPE, number, negated: false, fn: role === 'coil' ? 5 : 0 }
@@ -4967,16 +5004,16 @@ function editorPlaceTimer(point, row, col, coil) {
 function editorPlaceCounter(point, row, col, coil) {
   const net = editorSelectedNet();
   const circuit = editorProject.circuits.find(item => item.net === net);
-  if (circuit.columnCount === 7) { editorStatus(t('This block cannot be placed in this device type yet.'), true); return; }
+  const compactGrid = circuit.columnCount === 7;
   const used = [];
-  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && cell.operand.type > COUNTER_CLASS && cell.operand.type <= COUNTER_CLASS + 8) used.push(cell.operand.number);
+  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && (compactGrid ? [COMPACT_COUNTER_TYPE, EASY600_COUNTER_TYPE].includes(cell.operand.type) : cell.operand.type > COUNTER_CLASS && cell.operand.type <= COUNTER_CLASS + 8)) used.push(cell.operand.number);
   for (const entry of editorProject.blockParametersByNet?.[net] ?? editorProject.blockParameters ?? []) if (entry.name === 'C') used.push(entry.number);
   const next = coil ? Math.max(0, ...used) + 1 : Math.max(1, ...used);
   const parts = coil ? { C_: 'C..C_ · ' + t('count'), RE: 'C..RE · ' + t('reset') } : { OF: 'C..OF · ' + t('output') };
   editorPopup(point, t('Counter') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'C_' : 'OF', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true }
-  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t('Click the block to set its operands.')));
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t(compactGrid ? 'Click the block to set its set value.' : 'Click the block to set its operands.')));
 }
 
 // Removes the element in a cell: an I, Q or M element alone, a function block as a whole with its registry entry.
