@@ -37,6 +37,7 @@ The eight `edit-*.e60` files were opened in easySoft 6.30 Pro and printed; every
 | `easy700-counters.e60` | Two counters saved by easySoft 6.30 Pro after editing | `C01`: set value 9999, parameter display off; `C02`: set value 7, display on. |
 | `easy700-timer-variants.e60` | Two timing relays of an EASY 719 saved by easySoft 6.30 Pro after editing | `T01`: on-delayed, set value I1 is counter `C01`; `T02`: on/off-delayed in min:s, I1 is timing relay `T01`, I2 is 2:50. |
 | `easy700-counter-variants.e60` | The same file after editing the counters in easySoft 6.30 Pro | `C01`: set value is timing relay `T02`; `C02`: set value is counter `C01`, parameter display off. |
+| `easy500-variants.e60` | An EASY 512 project with the same variables as the easy700 files, written by PlcDock and saved by easySoft 6.30 Pro | `T01`: I1 is `C01`; `T02`: on/off-delayed in min:s, I1 is `T01`, I2 is 2:50; `C01`: set value is `T02`; `C02`: set value is `C01`, display off. |
 | `easy500-counters-unedited.e60` | Two counters, saved by easySoft without editing | No parameter record is stored; the defaults (set value 0, display on) apply. |
 | `easy600-counters.e60` | Two counters saved by easySoft 6.30 Pro after editing | `C01`: set value 250, `C02`: set value 9999, display on. |
 | `easy700-timeswitches.e60`, `easy600-timeswitches.e60`, `easy500-timeswitches.e60` | Three weekly time switches saved by easySoft 6.30 Pro after editing | `H01`: Mon–Fri 06:30–18:45; `H02`: Sat–Sun 08:00–23:59 and Mon–Wed 12:00–13:15, parameter display off; `H03`: four channels. |

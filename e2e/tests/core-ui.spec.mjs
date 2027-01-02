@@ -360,3 +360,14 @@ test('editor reads and writes the counter or timing relay as set value of an eas
   await page.locator('.ed-hit-cell[data-row="4"][data-col="6"]').click({force: true});
   await expect(page.locator('.ed-pop')).toContainText('Source of the set value');
 });
+
+test('editor reads the variables of an easy500 written by PlcDock and saved by easySoft', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy500-variants.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet();
+    return [readTimerParameters(editorBuffer, net, 1).i1Operand, readTimerParameters(editorBuffer, net, 2).i2, readCounterParameters(editorBuffer, net, 1).source, readCounterParameters(editorBuffer, net, 2).display];
+  })).toEqual([{operand: 'C', number: 1}, 170, {operand: 'T', number: 2}, false]);
+});
