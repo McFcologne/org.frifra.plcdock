@@ -231,7 +231,7 @@ test('editor reads and writes the time switches of easy500/600/700 and easy800',
     channels: [{days: [0, 0], on: [9, 11], off: [11, 0]}, {days: [1, 2], on: [21, 20], off: [22, 26]}, {days: [0, 5], on: [8, 30], off: [9, 30]}, {days: [5, 6], on: [16, 15], off: [16, 45]}],
     display: [true, true, true, true]
   };
-  for (const file of ['easy700-timeswitches.e60', 'easy600-timeswitches.e60']) {
+  for (const file of ['easy700-timeswitches.e60', 'easy600-timeswitches.e60', 'easy500-timeswitches.e60']) {
     await load(file);
     expect(await read('H', 3)).toMatchObject(week);
     expect((await read('H', 2)).display).toEqual([false, false, true, true]);

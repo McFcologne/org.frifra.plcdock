@@ -37,7 +37,7 @@ The eight `edit-*.e60` files were opened in easySoft 6.30 Pro and printed; every
 | `easy700-counters.e60` | Two counters saved by easySoft 6.30 Pro after editing | `C01`: set value 9999, parameter display off; `C02`: set value 7, display on. |
 | `easy500-counters-unedited.e60` | Two counters, saved by easySoft without editing | No parameter record is stored; the defaults (set value 0, display on) apply. |
 | `easy600-counters.e60` | Two counters saved by easySoft 6.30 Pro after editing | `C01`: set value 250, `C02`: set value 9999, display on. |
-| `easy700-timeswitches.e60`, `easy600-timeswitches.e60` | Three weekly time switches saved by easySoft 6.30 Pro after editing | `H01`: Mon–Fri 06:30–18:45; `H02`: Sat–Sun 08:00–23:59 and Mon–Wed 12:00–13:15, parameter display off; `H03`: four channels. |
+| `easy700-timeswitches.e60`, `easy600-timeswitches.e60`, `easy500-timeswitches.e60` | Three weekly time switches saved by easySoft 6.30 Pro after editing | `H01`: Mon–Fri 06:30–18:45; `H02`: Sat–Sun 08:00–23:59 and Mon–Wed 12:00–13:15, parameter display off; `H03`: four channels. |
 | `easy800-timeswitches.e60` | Two weekly (`HW01`, `HW02`) and two yearly time switches (`HY01`, `HY02`) saved by easySoft 6.30 Pro after editing | Same values as `H01`/`H02`; `HY01`: 01.04.–30.09. (no year) and 03.09.2027–08.10.2027, `HY02`: 02.05.2027–31.10.2027 and 01.01.2028–02.02.2028. |
 | `easy800-timeswitches-unedited.e60` | The four switches, saved by easySoft without editing | Only `HW01` has a stored record and a registry entry; the others have the defaults. |
 
