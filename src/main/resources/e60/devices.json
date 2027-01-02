@@ -50,6 +50,30 @@
       "gridSource": "assumed: rows and contact fields per family (columns = 2*contact fields+1); not yet checked on a non-empty file"
     },
     {
+      "code": 14,
+      "model": "EASY 619-AC-RC",
+      "family": "easy600",
+      "version": null,
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "sample"
+    },
+    {
+      "code": 803,
+      "model": "EASY 719-AC-RC",
+      "family": "easy700",
+      "version": null,
+      "grid": {
+        "rows": 128,
+        "cols": 7
+      },
+      "source": "sample",
+      "gridSource": "sample"
+    },
+    {
       "code": 701,
       "model": "EASY 719-AB-RC",
       "family": "easy700",

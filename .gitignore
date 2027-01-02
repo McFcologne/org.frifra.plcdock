@@ -39,6 +39,9 @@
 
 # base project saved with the vendor tool, supply your own (see examples/e60/README.md)
 /examples/e60/empty-easy819.e60
+/examples/e60/empty-easy500.e60
+/examples/e60/empty-easy600.e60
+/examples/e60/empty-easy700.e60
 
 # Synthetic device candidates await an easySoft open-and-save validation.
 /examples/e60/candidates/
