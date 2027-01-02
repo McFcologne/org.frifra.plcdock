@@ -1340,7 +1340,7 @@ async function loadDeviceTable() {
 }
 
 const OPERAND_PREFIX = {
-  1: 'I', 2: 'R', 3: 'Q', 4: 'S', 5: 'P', 6: 'M', 8: 'T', 144: 'D', 155: 'SN', 156: 'RN',
+  1: 'I', 2: 'R', 3: 'Q', 4: 'S', 5: 'P', 6: 'M', 7: 'C', 8: 'T', 9: 'H', 10: 'A', 144: 'D', 155: 'SN', 156: 'RN',
   288: 'C', 290: 'H', 294: 'T', 295: 'A'
 };
 const BLOCK_OPERAND_NAME = {
@@ -2742,15 +2742,25 @@ function checkEasy800Operand(slot, fail, outputOnly = false) {
   if (!Number.isInteger(slot.number) || slot.number < 1 || slot.number > easy800OperandMax(slot.operand)) fail('operand number outside the range of the device');
 }
 
+// The counter relays of the compact devices (EASY500/700: 21 bytes, EASY600: 9 bytes) follow the list of the timing relays directly.
+function compactCounterList(layout, net) {
+  const timers = blockParameterList(layout, net, true, false);
+  const at = timers.at + 2 + timers.recordCount * timers.size;
+  const recordCount = layout.view.getUint16(at, true);
+  if (recordCount > 99) layout.fail('parameter lists not known');
+  return { at, size: timers.easy600 ? 9 : 21, instanceAt: timers.easy600 ? 5 : 0, recordCount, easy600: timers.easy600 };
+}
+
+// A counter of a compact device without stored parameters (easySoft stores a record when a value was edited) has index -1.
 function timerParameterContext(buf, net, number, counter = false) {
   const layout = scanProjectLayout(buf);
   const { src, view, fail, stringEnd, listsEnd } = layout;
   const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
-  if (counter && compact) fail('counters of this device type cannot be edited yet');
-  const { at, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, counter);
+  const list = counter && compact ? compactCounterList(layout, net) : blockParameterList(layout, net, compact, counter);
+  const { at, size, instanceAt, recordCount, easy600 } = list;
   const index = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true)).indexOf(number);
-  if (index < 0) fail(counter ? 'no parameters for this counter' : 'no parameters for this timing relay');
-  return { layout, compact, easy600, size, at: at + 2 + index * size };
+  if (index < 0 && !(counter && compact)) fail(counter ? 'no parameters for this counter' : 'no parameters for this timing relay');
+  return { layout, compact, easy600, size, instanceAt, recordCount, listAt: at, index, at: at + 2 + index * size };
 }
 
 // Largest value of a range (EASY800 up to 999.995 s; the other families are limited to what was tested: 99.99 s)
@@ -2864,17 +2874,40 @@ function setTimerParameters(buf, net, number, values) {
 const COUNTER_FIELDS = { sh: 42, sl: 54, sv: 66, qv: 78 };
 
 function readCounterParameters(buf, net, number) {
-  const { layout, at, size } = timerParameterContext(buf, net, number, true);
-  const result = { display: layout.src[at + size - 2] === 1 };
-  for (const [key, offset] of Object.entries(COUNTER_FIELDS)) result[key] = readEasy800Operand(layout.view, at + offset);
+  const ctx = timerParameterContext(buf, net, number, true);
+  const { layout, at, size } = ctx, { view, src } = layout;
+  if (ctx.compact) {
+    // one set value (0 to 9999, a constant) and the parameter display; without a stored record the defaults apply
+    const family = ctx.easy600 ? 'easy600' : 'compact';
+    if (ctx.index < 0) return { family, value: 0, display: true };
+    return ctx.easy600
+      ? { family, value: view.getUint32(at + 1, true), display: src[at] === 1 }
+      : { family, value: view.getUint32(at + 12, true), display: src[at + 20] === 0 };
+  }
+  const result = { family: 'easy800', display: src[at + size - 2] === 1 };
+  for (const [key, offset] of Object.entries(COUNTER_FIELDS)) result[key] = readEasy800Operand(view, at + offset);
   return result;
 }
 
 // values: { sh, sl, sv, qv (each { operand, number } or null), display }; fields that are left out keep their value
 function setCounterParameters(buf, net, number, values) {
-  const { layout, at, size } = timerParameterContext(buf, net, number, true);
+  const ctx = timerParameterContext(buf, net, number, true);
+  const { layout, at, size } = ctx;
   const { src, fail } = layout;
   const current = readCounterParameters(buf, net, number);
+  if (ctx.compact) {
+    const value = values.value ?? current.value, display = values.display ?? current.display;
+    if (!Number.isInteger(value) || value < 0 || value > 9999) fail('set value outside the range of the device');
+    const record = new Uint8Array(size), fields = new DataView(record.buffer);
+    if (ctx.easy600) { record[0] = display ? 1 : 0; fields.setUint32(1, value, true); fields.setUint32(5, number, true); }
+    else { fields.setUint32(0, number, true); fields.setUint32(8, TIME_CONSTANT, true); fields.setUint32(12, value, true); record[20] = display ? 0 : 1; }
+    const out = src.slice();
+    if (ctx.index >= 0) { out.set(record, at); return out.buffer; }
+    // a counter without stored parameters gets a record, in the order of the numbers
+    const before = Array.from({ length: ctx.recordCount }, (_, n) => layout.view.getUint32(ctx.listAt + 2 + n * size + ctx.instanceAt, true)).filter(item => item < number).length;
+    new DataView(out.buffer).setUint16(ctx.listAt, ctx.recordCount + 1, true);
+    return e60ApplyEdits(out, [{ at: ctx.listAt + 2 + before * size, remove: 0, insert: record }]);
+  }
   const out = src.slice();
   const data = new DataView(out.buffer);
   let changed = values.display !== undefined && values.display !== current.display;
@@ -4690,14 +4723,28 @@ function editorTimerParameters(point, row, col, operand) {
   return true;
 }
 
-const isCounterOperand = operand => operand.type > COUNTER_CLASS && operand.type <= COUNTER_CLASS + 8;
+const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
+const isCounterOperand = operand => (operand.type > COUNTER_CLASS && operand.type <= COUNTER_CLASS + 8) || operand.type === COMPACT_COUNTER_TYPE || operand.type === EASY600_COUNTER_TYPE;
 
 // Operands of a counter relay (easy800): set values SH, SL, SV, output QV and the parameter display; returns false when they cannot be read.
 function editorCounterParameters(point, row, col, operand) {
-  if (!isCounterOperand(operand) || editorProject.circuits.find(item => item.net === editorSelectedNet())?.columnCount === 7) return false;
+  if (!isCounterOperand(operand)) return false;
   const net = editorSelectedNet();
+  const compactGrid = editorProject.circuits.find(item => item.net === net)?.columnCount === 7;
   let current;
   try { current = readCounterParameters(editorBuffer, net, operand.number); } catch (error) { return false; }
+  if (compactGrid !== (current.family !== 'easy800')) return false;
+  if (compactGrid) {
+    // EASY500, 600 and 700: one set value and the parameter display
+    editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
+      { key: 'value', label: t('Set value') + ' (0…9999)', kind: 'text', value: String(current.value) },
+      { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display }
+    ], values => {
+      if (!/^\d+$/.test(values.value.trim())) throw new Error(t('Enter a whole number.'));
+      editorCommit(setCounterParameters(editorBuffer, net, operand.number, { value: Number(values.value), display: values.display }), t('Parameters changed.'));
+    }, null, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
+    return true;
+  }
   const names = key => key === 'qv' ? EASY800_OUTPUT_OPERANDS : Object.keys(EASY800_OPERANDS);
   const captions = { sh: 'SH', sl: 'SL', sv: 'SV', qv: 'QV' };
   const fields = [];
