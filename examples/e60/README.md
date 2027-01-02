@@ -33,6 +33,7 @@ The eight `edit-*.e60` files were opened in easySoft 6.30 Pro and printed; every
 | `easy600-baseline.e60` | Empty EASY 618-AC-RC project saved by easySoft 6.30 Pro | Baseline for the compact EASY600 layout. |
 | `easy600-timer.e60` | Same project with `T01` in row 1 and `Q01` as coil | Seven displayed columns (A-G); the timer contact is raw grid type 8, not the type 294 used by the checked EASY500 timer files. |
 | `easy600-timer.pdf` | easySoft printout of `easy600-timer.e60` | Confirms model EASY 618-AC-RC, the seven-column circuit, `T01 -> Q01` and the on-delayed default timer parameters. |
+| `easy800-block-operands.e60` | Ten on/off-delayed timing relays and five counters with operands entered in easySoft 6.30 Pro, saved by easySoft | Timing relay set values I1 and I2 as operands of 20 types (`T01`: T 1 and C 2, `T02`: AR 1 and BV 2, `T03` CF and CH, `T04` CI and DB, `T05` DC and FT, `T06` GT and LS, `T07` NC and OT, `T08` VC and MX, `T09` MD 3 and MB 17, `T10` PO 1 and TB 2); counters `C01` to `C05` with operands in SH, SL, SV and QV (`C04` has the parameter display switched off). |
 
 The E60 editor writes EASY600 timing relays as found in these files: raw grid type 8 for coil and contact and a parameter record of 21 bytes per relay.
 

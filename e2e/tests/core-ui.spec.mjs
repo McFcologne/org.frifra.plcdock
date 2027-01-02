@@ -144,3 +144,50 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
     return readTimerParameters(editorBuffer, editorSelectedNet(), number);
   })).toMatchObject({mode: 'flashing', base: 'MS', i1: 90, display: true, family: 'easy600'});
 });
+
+test('editor reads and writes the operands of easy800 timing relays and counters', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy800-block-operands.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // the operands entered in easySoft are read back, and writing them unchanged does not change the file
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), read = number => readTimerParameters(editorBuffer, net, number);
+    return [1, 2, 5, 9, 10].map(number => [read(number).i1Operand, read(number).i2Operand]);
+  })).toEqual([
+    [{operand: 'T', number: 1}, {operand: 'C', number: 2}],
+    [{operand: 'AR', number: 1}, {operand: 'BV', number: 2}],
+    [{operand: 'DC', number: 1}, {operand: 'FT', number: 2}],
+    [{operand: 'MD', number: 3}, {operand: 'MB', number: 17}],
+    [{operand: 'PO', number: 1}, {operand: 'TB', number: 2}]
+  ]);
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), before = new Uint8Array(editorBuffer);
+    let buf = editorBuffer;
+    for (let number = 1; number <= 10; number++) {
+      const current = readTimerParameters(buf, net, number);
+      buf = setTimerParameters(buf, net, number, {i1: current.i1Operand, i2: current.i2Operand});
+    }
+    for (let number = 1; number <= 5; number++) buf = setCounterParameters(buf, net, number, readCounterParameters(buf, net, number));
+    const after = new Uint8Array(buf);
+    return after.length === before.length && after.every((value, index) => value === before[index]);
+  })).toBe(true);
+  expect(await page.evaluate(() => readCounterParameters(editorBuffer, editorSelectedNet(), 5))).toEqual({
+    display: true, sh: {operand: 'C', number: 3}, sl: {operand: 'T', number: 4}, sv: {operand: 'MB', number: 1}, qv: {operand: 'MB', number: 20}
+  });
+
+  // the popup of a timing relay switches a set value to an operand, the popup of a counter sets its operands
+  const popup = page.locator('.ed-pop');
+  await page.locator('.ed-hit-cell[data-row="1"][data-col="8"]').click({force: true});
+  await popup.locator('label', {hasText: /^Source I1/}).locator('select').selectOption('MW');
+  await popup.locator('label', {hasText: /^Set value I1/}).locator('input').fill('12');
+  await popup.locator('button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Parameters changed');
+  await page.locator('.ed-hit-cell[data-row="33"][data-col="8"]').click({force: true});
+  await popup.locator('select').nth(3).selectOption('MD');
+  await popup.locator('input[type=text]').nth(3).fill('30');
+  await popup.locator('button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Parameters changed');
+  expect(await page.evaluate(() => [readTimerParameters(editorBuffer, editorSelectedNet(), 1).i1Operand, readCounterParameters(editorBuffer, editorSelectedNet(), 5).qv]))
+    .toEqual([{operand: 'MW', number: 12}, {operand: 'MD', number: 30}]);
+});
