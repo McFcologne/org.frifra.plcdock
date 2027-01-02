@@ -2718,6 +2718,118 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   return { buffer: e60ApplyEdits(out, edits), registry, mode };
 }
 
+// Parameters of an existing timing relay: mode, time range, the two set values (constants) and the display of the
+// parameters. A time is a whole number of the unit of its range: milliseconds (S), seconds (M:S) or minutes (H:M).
+// easySoft stores it per family: EASY800 (record of 81 bytes) as that number, EASY500/700 (31 bytes) in steps of 10 ms for
+// S, EASY600 (21 bytes) as two numbers (whole part and rest: seconds and 10 ms, minutes and seconds, hours and minutes).
+const TIMER_RANGES = ['S', 'MS', 'HM'];
+const TIMER_SECOND_TIME_MODES = [5, 6, 7];
+const TIME_CONSTANT = 0x87;
+
+function timerParameterContext(buf, net, number) {
+  const layout = scanProjectLayout(buf);
+  const { src, view, fail, stringEnd, listsEnd } = layout;
+  const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  const { at, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, false);
+  const index = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true)).indexOf(number);
+  if (index < 0) fail('no parameters for this timing relay');
+  return { layout, compact, easy600, at: at + 2 + index * size };
+}
+
+// Largest value of a range (EASY800 up to 999.995 s; the other families are limited to what was tested: 99.99 s)
+function timerLimit(family, range) {
+  return range === 'S' ? (family === 'easy800' ? 999995 : 99990) : 5999;
+}
+
+function timerFamily(ctx) { return ctx.easy600 ? 'easy600' : ctx.compact ? 'compact' : 'easy800'; }
+
+function readTimerParameters(buf, net, number) {
+  const ctx = timerParameterContext(buf, net, number);
+  const { layout, at } = ctx, { view, src } = layout, family = timerFamily(ctx);
+  const u32 = offset => view.getUint32(at + offset, true);
+  let modeValue, base, display, i1 = null, i2 = null;
+  if (family === 'easy600') {
+    modeValue = src[at + 5]; base = u32(9); display = src[at] === 1;
+    const major = u32(13), minor = u32(17);
+    i1 = base === 0 ? major * 1000 + minor * 10 : major * 60 + minor;
+  } else {
+    const start = family === 'easy800' ? 0x21 : 4;
+    const at1 = family === 'easy800' ? 0x29 : 12, at2 = family === 'easy800' ? 0x35 : 20;
+    modeValue = u32(start); base = u32(start + 4);
+    const scale = base === 0 && family === 'compact' ? 10 : 1;
+    display = family === 'easy800' ? src[at + 0x4d] === 1 : src[at + 30] === 0;
+    if (u32(at1) === TIME_CONSTANT) i1 = u32(at1 + 4) * scale;
+    if (u32(at2) === TIME_CONSTANT) i2 = u32(at2 + 4) * scale;
+  }
+  const mode = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === modeValue);
+  return { mode, base: TIMER_RANGES[base], i1, i2, display, family };
+}
+
+function setTimerParameters(buf, net, number, values) {
+  const ctx = timerParameterContext(buf, net, number);
+  const { layout, compact, easy600, at } = ctx, { src, fail, grids, stringEnd } = layout, family = timerFamily(ctx);
+  const current = readTimerParameters(buf, net, number);
+  const mode = values.mode ?? current.mode;
+  const range = values.base ?? current.base;
+  if (!TIMER_MODES[mode]) fail('this relay has a mode that is not supported yet');
+  if (!TIMER_RANGES.includes(range)) fail('unknown time range');
+  if (compact && TIMER_MODES[mode].mode > (easy600 ? 5 : 7)) fail('this mode does not exist in this device type');
+  const twoTimes = TIMER_SECOND_TIME_MODES.includes(TIMER_MODES[mode].mode) && !easy600;
+  const i1 = values.i1 ?? current.i1, i2 = twoTimes ? (values.i2 ?? current.i2 ?? 0) : 0;
+  if (i1 === null || i1 === undefined) fail('the set value of this relay is not a constant: give a value');
+  const step = range === 'S' ? (family === 'easy800' ? 5 : 10) : 1, limit = timerLimit(family, range);
+  for (const value of twoTimes ? [i1, i2] : [i1]) {
+    if (!Number.isInteger(value) || value < 0 || value > limit || value % step) fail('time outside the range of the device');
+  }
+  const out = src.slice();
+  const data = new DataView(out.buffer);
+  const baseValue = TIMER_RANGES.indexOf(range);
+  const display = values.display ?? current.display;
+  if (easy600) {
+    out[at] = display ? 1 : 0;
+    out[at + 5] = TIMER_MODES[mode].mode;
+    data.setUint32(at + 9, baseValue, true);
+    const parts = range === 'S' ? [Math.floor(i1 / 1000), (i1 % 1000) / 10] : [Math.floor(i1 / 60), i1 % 60];
+    data.setUint32(at + 13, parts[0], true);
+    data.setUint32(at + 17, parts[1], true);
+  } else if (compact) {
+    const scale = range === 'S' ? 10 : 1;
+    data.setUint32(at + 4, TIMER_MODES[mode].mode, true);
+    data.setUint32(at + 8, baseValue, true);
+    data.setUint32(at + 12, TIME_CONSTANT, true); data.setUint32(at + 16, i1 / scale, true); out[at + 28] = 1;
+    data.setUint32(at + 20, twoTimes ? TIME_CONSTANT : 0, true); data.setUint32(at + 24, twoTimes ? i2 / scale : 0, true); out[at + 29] = twoTimes ? 1 : 0;
+    out[at + 30] = display ? 0 : 1;
+  } else {
+    data.setUint32(at + 0x21, TIMER_MODES[mode].mode, true);
+    data.setUint32(at + 0x25, baseValue, true);
+    data.setUint32(at + 0x29, TIME_CONSTANT, true); data.setUint32(at + 0x2d, i1, true); out[at + 0x4f] = 1;
+    data.setUint32(at + 0x35, TIME_CONSTANT, true); data.setUint32(at + 0x39, twoTimes ? i2 : 0, true); out[at + 0x50] = 1;
+    out[at + 0x4d] = display ? 1 : 0;
+    // easySoft marks a record whose times or display were edited (not one whose mode only changed)
+    if (values.base !== undefined && values.base !== current.base || values.i1 !== undefined && values.i1 !== current.i1 || values.i2 !== undefined && values.i2 !== current.i2 || values.display !== undefined && values.display !== current.display) out[at + 8] = 1;
+    if (mode !== current.mode) {
+      // another mode is another block class: the registry entry and the operand types of the cells follow
+      const from = TIMER_MODES[current.mode].cls, to = TIMER_MODES[mode].cls;
+      const grid = grids.get(Math.max(net, 1) - 1);
+      if (!grid) fail('no grid for NET-ID ' + net);
+      const starts = [];
+      for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
+      const wordAt = (cell, w) => cell + (stringEnd(cell) - cell) + 4 * w;
+      for (const cell of starts) {
+        const type = data.getUint32(wordAt(cell, 7), true);
+        if (type > from && type <= from + 4 && data.getUint32(wordAt(cell, 8), true) === number) data.setUint32(wordAt(cell, 7), type - from + to, true);
+      }
+      const base = 10 * 257 - 1;
+      for (let count = 1; base + count < starts.length - 2; count++) {
+        const cell = starts[base + count];
+        if (!data.getUint32(wordAt(cell, 7), true)) break;
+        if (data.getUint32(wordAt(cell, 7), true) === from && data.getUint32(wordAt(cell, 8), true) === number) data.setUint32(wordAt(cell, 7), to, true);
+      }
+    }
+  }
+  return out.buffer;
+}
+
 // Inserts blank rows before `row` (count > 0) or deletes -count rows from `row` on (count < 0) in the circuit of a
 // station. The rows behind move with their cells and comments. A vertical bus that crosses an insertion point continues
 // through the new rows. The last rows of the grid must be free for an insertion; a deletion must not remove the first
@@ -4398,7 +4510,8 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
   const current = operand ?? { type: 1, number: 1, negated: false, fn: 1, text: '' };
   const types = coil ? EDITOR_COILS : EDITOR_CONTACTS;
   if (operand && mode !== 'branch' && ![1, 3, 6].includes(operand.type)) {
-    // a function block can only be removed as a whole
+    if (editorTimerParameters(point, row, col, operand)) return;
+    // the other function blocks can only be removed as a whole
     editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [], () => {}, null,
       [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
     return;
@@ -4436,6 +4549,57 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
   }, actions);
 }
 
+// A time as shown in easySoft: seconds.milliseconds (S) or minutes:seconds and hours:minutes (M:S, H:M).
+function formatTimerValue(range, units) {
+  if (range === 'S') return Math.floor(units / 1000) + '.' + String(units % 1000).padStart(3, '0');
+  return Math.floor(units / 60) + ':' + String(units % 60).padStart(2, '0');
+}
+
+function parseTimerValue(range, text) {
+  const match = range === 'S' ? /^(\d+)(?:[.,](\d{1,3}))?$/.exec(text.trim()) : /^(\d+):(\d{1,2})$/.exec(text.trim());
+  if (!match) throw new Error(t('Enter a time as seconds.milliseconds (12.345) or as 12:34.'));
+  if (range === 'S') return Number(match[1]) * 1000 + Number((match[2] ?? '').padEnd(3, '0'));
+  if (Number(match[2]) > 59) throw new Error(t('Enter a time as seconds.milliseconds (12.345) or as 12:34.'));
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+const isTimerOperand = operand => [COMPACT_TIMER_TYPE, EASY600_TIMER_TYPE].includes(operand.type) || Object.values(TIMER_MODES).some(({ cls }) => operand.type > cls && operand.type <= cls + 4);
+
+// Mode, time range, set values and parameter display of a timing relay; returns false when the parameters cannot be read.
+function editorTimerParameters(point, row, col, operand) {
+  if (!isTimerOperand(operand)) return false;
+  const net = editorSelectedNet();
+  let current;
+  try { current = readTimerParameters(editorBuffer, net, operand.number); } catch (error) { return false; }
+  if (!current.mode) return false;
+  const limit = current.family === 'easy600' ? 5 : current.family === 'compact' ? 7 : 9;
+  const modes = Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= limit).map(([key, label]) => [key, t(label)]));
+  const single = current.family === 'easy600';
+  const show = (range, units) => units === null ? '' : formatTimerValue(range, units);
+  let shown = current.base;
+  const fields = [
+    { key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(modes), value: current.mode },
+    { key: 'base', label: t('Time range'), kind: 'select', options: [['S', 'S'], ['MS', 'M:S'], ['HM', 'H:M']], value: current.base, half: true },
+    { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display, half: true },
+    { key: 'i1', label: t('Set value I1') + (current.i1 === null ? ' (' + t('operand: a value replaces it') + ')' : ''), kind: 'text', value: show(current.base, current.i1) }
+  ];
+  if (!single) fields.push({ key: 'i2', label: t('Set value I2') + ' (' + t('modes with two times') + ')', kind: 'text', value: show(current.base, current.i2) });
+  editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
+    const next = { mode: values.mode, base: values.base, display: values.display };
+    if (values.i1.trim() !== '') next.i1 = parseTimerValue(values.base, values.i1);
+    if (!single && values.i2.trim() !== '') next.i2 = parseTimerValue(values.base, values.i2);
+    editorCommit(setTimerParameters(editorBuffer, net, operand.number, next), t('Parameters changed.'));
+  }, (changed, inputs) => {
+    // another range shows the same numbers in its own notation
+    if (changed !== inputs.base) return;
+    for (const key of single ? ['i1'] : ['i1', 'i2']) {
+      try { if (inputs[key].value.trim() !== '') inputs[key].value = formatTimerValue(changed.value, parseTimerValue(shown, inputs[key].value)); } catch (error) { /* stays as typed */ }
+    }
+    shown = changed.value;
+  }, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
+  return true;
+}
+
 // Timing relay (default mode, default parameters): coil T..EN in the last column, contact T..Q1 elsewhere.
 function editorPlaceTimer(point, row, col, coil) {
   const net = editorSelectedNet();
@@ -4452,7 +4616,7 @@ function editorPlaceTimer(point, row, col, coil) {
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'EN' : 'Q1', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true },
     ...(coil ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= highestMode).map(([key, label]) => [key, t(label)]))), value: 'on-delayed' }] : [])
-  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Double click the block to set its times.')));
 }
 
 // Counter (easy800, default parameters): coil C..C_ (count) or C..RE (reset) in the last column, contact C..OF elsewhere.

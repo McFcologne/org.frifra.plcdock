@@ -119,4 +119,19 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
   await page.locator('.ed-el[data-type="40"]').click();
   await page.locator('.ed-hit-slot[data-row="1"][data-col="6"]').click({force: true});
   await expect(page.locator('.ed-pop select').last().locator('option')).toHaveCount(6);
+
+  // the placed relay gets its mode and time range changed and a set value entered in the parameter popup
+  await page.locator('.ed-pop select').last().selectOption({label: 'flashing'});
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Function block placed');
+  await page.locator('.ed-hit-cell[data-row="1"][data-col="6"]').click({force: true});
+  const popup = page.locator('.ed-pop');
+  await popup.locator('label', {hasText: /^Time range/}).locator('select').selectOption('HM');
+  await popup.locator('label', {hasText: /^Set value I1/}).locator('input').fill('1:30');
+  await popup.locator('button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Parameters changed');
+  expect(await page.evaluate(() => {
+    const number = editorProject.circuits[0].rows.find(row => row.row === 1).columns[6].operand.number;
+    return readTimerParameters(editorBuffer, editorSelectedNet(), number);
+  })).toMatchObject({mode: 'flashing', base: 'HM', i1: 90, display: true, family: 'easy600'});
 });

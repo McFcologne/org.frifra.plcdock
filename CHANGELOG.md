@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- E60 editor (experimental): a double click on a timing relay opens its parameters. Mode, time range (S, M:S, H:M), the set values I1 and I2 (constants) and the parameter display can be changed in easy500, easy600, easy700 and easy800 devices; changing the mode of an easy800 relay also updates its registry entry. The written records equal the ones saved by easySoft 6.30 Pro in the test series. Operands as set values are still set in easySoft.
+
 ## 0.9.0
 
 - E60 editor (experimental): elements can be placed into empty and wire cells (series contacts) and removed, a contact gets a parallel contact below it, two neighbouring cells can be joined or separated with the wire tool, and rows or whole rungs can be inserted and deleted; comments move with their rows. The eraser also removes wires. A modified copy still has to be checked in easySoft. The edited example files print as expected in easySoft 6.30 Pro.
