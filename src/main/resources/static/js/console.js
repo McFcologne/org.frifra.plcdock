@@ -1340,7 +1340,7 @@ async function loadDeviceTable() {
 }
 
 const OPERAND_PREFIX = {
-  1: 'I', 2: 'R', 3: 'Q', 4: 'S', 5: 'P', 6: 'M', 8: 'T', 144: 'D', 155: 'SN', 156: 'RN',
+  1: 'I', 2: 'R', 3: 'Q', 4: 'S', 5: 'P', 6: 'M', 7: 'C', 8: 'T', 9: 'H', 10: 'A', 144: 'D', 155: 'SN', 156: 'RN',
   288: 'C', 290: 'H', 294: 'T', 295: 'A'
 };
 const BLOCK_OPERAND_NAME = {
@@ -2726,14 +2726,41 @@ const TIMER_RANGES = ['S', 'MS', 'HM'];
 const TIMER_SECOND_TIME_MODES = [5, 6, 7];
 const TIME_CONSTANT = 0x87;
 
-function timerParameterContext(buf, net, number) {
+// Markers of the operands that an easy800 block takes as set values (as in the selection lists of easySoft) and the highest number that is offered.
+const EASY800_OPERANDS = { MB: 0x88, MW: 0x89, MD: 0x8a, AR: 0x170, BV: 0x171, C: 0x172, CF: 0x173, CH: 0x174, CI: 0x175, DB: 0x176, T: 0x177, DC: 0xec, FT: 0xb7, GT: 0x116, LS: 0xc5, NC: 0xd2, OT: 0x9a, VC: 0xbd, MX: 0x16f, PO: 0x161, TB: 0x14d };
+const EASY800_OUTPUT_OPERANDS = ['MB', 'MW', 'MD'];
+const easy800OperandMax = name => EASY800_OUTPUT_OPERANDS.includes(name) ? 96 : { CF: 4, CH: 4, CI: 2, OT: 4, PO: 2 }[name] ?? 32;
+
+// An operand field of a record (32-bit marker, 32-bit number): { operand, number }, or null when the field is empty.
+function readEasy800Operand(view, at) {
+  const marker = view.getUint32(at, true), name = Object.keys(EASY800_OPERANDS).find(key => EASY800_OPERANDS[key] === marker);
+  return name ? { operand: name, number: view.getUint32(at + 4, true) } : null;
+}
+
+function checkEasy800Operand(slot, fail, outputOnly = false) {
+  if (!slot || !(slot.operand in EASY800_OPERANDS) || (outputOnly && !EASY800_OUTPUT_OPERANDS.includes(slot.operand))) fail('this operand cannot be used here');
+  if (!Number.isInteger(slot.number) || slot.number < 1 || slot.number > easy800OperandMax(slot.operand)) fail('operand number outside the range of the device');
+}
+
+// The counter relays of the compact devices (EASY500/700: 21 bytes, EASY600: 9 bytes) follow the list of the timing relays directly.
+function compactCounterList(layout, net) {
+  const timers = blockParameterList(layout, net, true, false);
+  const at = timers.at + 2 + timers.recordCount * timers.size;
+  const recordCount = layout.view.getUint16(at, true);
+  if (recordCount > 99) layout.fail('parameter lists not known');
+  return { at, size: timers.easy600 ? 9 : 21, instanceAt: timers.easy600 ? 5 : 0, recordCount, easy600: timers.easy600 };
+}
+
+// A counter of a compact device without stored parameters (easySoft stores a record when a value was edited) has index -1.
+function timerParameterContext(buf, net, number, counter = false) {
   const layout = scanProjectLayout(buf);
   const { src, view, fail, stringEnd, listsEnd } = layout;
   const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
-  const { at, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, false);
+  const list = counter && compact ? compactCounterList(layout, net) : blockParameterList(layout, net, compact, counter);
+  const { at, size, instanceAt, recordCount, easy600 } = list;
   const index = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true)).indexOf(number);
-  if (index < 0) fail('no parameters for this timing relay');
-  return { layout, compact, easy600, at: at + 2 + index * size };
+  if (index < 0 && !(counter && compact)) fail(counter ? 'no parameters for this counter' : 'no parameters for this timing relay');
+  return { layout, compact, easy600, size, instanceAt, recordCount, listAt: at, index, at: at + 2 + index * size };
 }
 
 // Largest value of a range (EASY800 up to 999.995 s; the other families are limited to what was tested: 99.99 s)
@@ -2747,7 +2774,7 @@ function readTimerParameters(buf, net, number) {
   const ctx = timerParameterContext(buf, net, number);
   const { layout, at } = ctx, { view, src } = layout, family = timerFamily(ctx);
   const u32 = offset => view.getUint32(at + offset, true);
-  let modeValue, base, display, i1 = null, i2 = null;
+  let modeValue, base, display, i1 = null, i2 = null, i1Operand = null, i2Operand = null;
   if (family === 'easy600') {
     modeValue = src[at + 5]; base = u32(9); display = src[at] === 1;
     const major = u32(13), minor = u32(17);
@@ -2760,9 +2787,10 @@ function readTimerParameters(buf, net, number) {
     display = family === 'easy800' ? src[at + 0x4d] === 1 : src[at + 30] === 0;
     if (u32(at1) === TIME_CONSTANT) i1 = u32(at1 + 4) * scale;
     if (u32(at2) === TIME_CONSTANT) i2 = u32(at2 + 4) * scale;
+    if (family === 'easy800') { i1Operand = readEasy800Operand(view, at + at1); i2Operand = readEasy800Operand(view, at + at2); }
   }
   const mode = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === modeValue);
-  return { mode, base: TIMER_RANGES[base], i1, i2, display, family };
+  return { mode, base: TIMER_RANGES[base], i1, i2, i1Operand, i2Operand, display, family };
 }
 
 function setTimerParameters(buf, net, number, values) {
@@ -2775,10 +2803,15 @@ function setTimerParameters(buf, net, number, values) {
   if (!TIMER_RANGES.includes(range)) fail('unknown time range');
   if (compact && TIMER_MODES[mode].mode > (easy600 ? 5 : 7)) fail('this mode does not exist in this device type');
   const twoTimes = TIMER_SECOND_TIME_MODES.includes(TIMER_MODES[mode].mode) && !easy600;
-  const i1 = values.i1 ?? current.i1, i2 = twoTimes ? (values.i2 ?? current.i2 ?? 0) : 0;
+  // a set value is a time (constant) or an operand { operand, number }; an unused I2 follows the kind of I1
+  const isOperand = slot => slot !== null && typeof slot === 'object';
+  const i1 = values.i1 ?? current.i1 ?? current.i1Operand;
+  const i2 = twoTimes ? (values.i2 ?? current.i2 ?? current.i2Operand ?? 0) : (isOperand(i1) ? null : 0);
   if (i1 === null || i1 === undefined) fail('the set value of this relay is not a constant: give a value');
+  if (family !== 'easy800' && (isOperand(i1) || isOperand(i2))) fail('operands as set values can only be set in easy800 devices');
   const step = range === 'S' ? (family === 'easy800' ? 5 : 10) : 1, limit = timerLimit(family, range);
   for (const value of twoTimes ? [i1, i2] : [i1]) {
+    if (isOperand(value)) { checkEasy800Operand(value, fail); continue; }
     if (!Number.isInteger(value) || value < 0 || value > limit || value % step) fail('time outside the range of the device');
   }
   const out = src.slice();
@@ -2802,11 +2835,18 @@ function setTimerParameters(buf, net, number, values) {
   } else {
     data.setUint32(at + 0x21, TIMER_MODES[mode].mode, true);
     data.setUint32(at + 0x25, baseValue, true);
-    data.setUint32(at + 0x29, TIME_CONSTANT, true); data.setUint32(at + 0x2d, i1, true); out[at + 0x4f] = 1;
-    data.setUint32(at + 0x35, TIME_CONSTANT, true); data.setUint32(at + 0x39, twoTimes ? i2 : 0, true); out[at + 0x50] = 1;
+    // a constant is marker 0x87 with the time and flag 1; an operand is its marker with the number and flag 0; an empty field is zero
+    const putInput = (fieldAt, flagAt, slot) => {
+      const constant = slot !== null && !isOperand(slot);
+      data.setUint32(at + fieldAt, slot === null ? 0 : constant ? TIME_CONSTANT : EASY800_OPERANDS[slot.operand], true);
+      data.setUint32(at + fieldAt + 4, slot === null ? 0 : constant ? slot : slot.number, true);
+      out[at + flagAt] = constant ? 1 : 0;
+    };
+    putInput(0x29, 0x4f, i1); putInput(0x35, 0x50, i2);
     out[at + 0x4d] = display ? 1 : 0;
-    // easySoft marks a record whose times or display were edited (not one whose mode only changed)
-    if (values.base !== undefined && values.base !== current.base || values.i1 !== undefined && values.i1 !== current.i1 || values.i2 !== undefined && values.i2 !== current.i2 || values.display !== undefined && values.display !== current.display) out[at + 8] = 1;
+    // easySoft marks a record whose times, operands or display were edited (not one whose mode only changed)
+    const changedSlot = (given, currentTime, currentOperand) => given !== undefined && JSON.stringify(given) !== JSON.stringify(currentTime ?? currentOperand);
+    if (values.base !== undefined && values.base !== current.base || changedSlot(values.i1, current.i1, current.i1Operand) || changedSlot(values.i2, current.i2, current.i2Operand) || values.display !== undefined && values.display !== current.display) out[at + 8] = 1;
     if (mode !== current.mode) {
       // another mode is another block class: the registry entry and the operand types of the cells follow
       const from = TIMER_MODES[current.mode].cls, to = TIMER_MODES[mode].cls;
@@ -2827,6 +2867,60 @@ function setTimerParameters(buf, net, number, values) {
       }
     }
   }
+  return out.buffer;
+}
+
+// Counter relay of an easy800 device: the four operand fields SH, SL, SV (inputs) and QV (output) at the record offsets 42, 54, 66 and 78 and the parameter display at size − 2.
+const COUNTER_FIELDS = { sh: 42, sl: 54, sv: 66, qv: 78 };
+
+function readCounterParameters(buf, net, number) {
+  const ctx = timerParameterContext(buf, net, number, true);
+  const { layout, at, size } = ctx, { view, src } = layout;
+  if (ctx.compact) {
+    // one set value (0 to 9999, a constant) and the parameter display; without a stored record the defaults apply
+    const family = ctx.easy600 ? 'easy600' : 'compact';
+    if (ctx.index < 0) return { family, value: 0, display: true };
+    return ctx.easy600
+      ? { family, value: view.getUint32(at + 1, true), display: src[at] === 1 }
+      : { family, value: view.getUint32(at + 12, true), display: src[at + 20] === 0 };
+  }
+  const result = { family: 'easy800', display: src[at + size - 2] === 1 };
+  for (const [key, offset] of Object.entries(COUNTER_FIELDS)) result[key] = readEasy800Operand(view, at + offset);
+  return result;
+}
+
+// values: { sh, sl, sv, qv (each { operand, number } or null), display }; fields that are left out keep their value
+function setCounterParameters(buf, net, number, values) {
+  const ctx = timerParameterContext(buf, net, number, true);
+  const { layout, at, size } = ctx;
+  const { src, fail } = layout;
+  const current = readCounterParameters(buf, net, number);
+  if (ctx.compact) {
+    const value = values.value ?? current.value, display = values.display ?? current.display;
+    if (!Number.isInteger(value) || value < 0 || value > 9999) fail('set value outside the range of the device');
+    const record = new Uint8Array(size), fields = new DataView(record.buffer);
+    if (ctx.easy600) { record[0] = display ? 1 : 0; fields.setUint32(1, value, true); fields.setUint32(5, number, true); }
+    else { fields.setUint32(0, number, true); fields.setUint32(8, TIME_CONSTANT, true); fields.setUint32(12, value, true); record[20] = display ? 0 : 1; }
+    const out = src.slice();
+    if (ctx.index >= 0) { out.set(record, at); return out.buffer; }
+    // a counter without stored parameters gets a record, in the order of the numbers
+    const before = Array.from({ length: ctx.recordCount }, (_, n) => layout.view.getUint32(ctx.listAt + 2 + n * size + ctx.instanceAt, true)).filter(item => item < number).length;
+    new DataView(out.buffer).setUint16(ctx.listAt, ctx.recordCount + 1, true);
+    return e60ApplyEdits(out, [{ at: ctx.listAt + 2 + before * size, remove: 0, insert: record }]);
+  }
+  const out = src.slice();
+  const data = new DataView(out.buffer);
+  let changed = values.display !== undefined && values.display !== current.display;
+  for (const [key, offset] of Object.entries(COUNTER_FIELDS)) {
+    const slot = values[key] === undefined ? current[key] : values[key];
+    if (slot !== null) checkEasy800Operand(slot, fail, key === 'qv');
+    if (JSON.stringify(slot) !== JSON.stringify(current[key])) changed = true;
+    data.setUint32(at + offset, slot === null ? 0 : EASY800_OPERANDS[slot.operand], true);
+    data.setUint32(at + offset + 4, slot === null ? 0 : slot.number, true);
+  }
+  out[at + size - 2] = (values.display ?? current.display) ? 1 : 0;
+  // easySoft marks an edited record with byte 8 and clears byte 29
+  if (changed) { out[at + 8] = 1; out[at + 29] = 0; }
   return out.buffer;
 }
 
@@ -4510,7 +4604,7 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
   const current = operand ?? { type: 1, number: 1, negated: false, fn: 1, text: '' };
   const types = coil ? EDITOR_COILS : EDITOR_CONTACTS;
   if (operand && mode !== 'branch' && ![1, 3, 6].includes(operand.type)) {
-    if (editorTimerParameters(point, row, col, operand)) return;
+    if (editorTimerParameters(point, row, col, operand) || editorCounterParameters(point, row, col, operand)) return;
     // the other function blocks can only be removed as a whole
     editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [], () => {}, null,
       [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
@@ -4569,6 +4663,7 @@ function parseTimerValue(range, text) {
 const isTimerOperand = operand => [COMPACT_TIMER_TYPE, EASY600_TIMER_TYPE].includes(operand.type) || Object.values(TIMER_MODES).some(({ cls }) => operand.type > cls && operand.type <= cls + 4);
 
 // Mode, time range, set values and parameter display of a timing relay; returns false when the parameters cannot be read.
+// In easy800 devices a set value is a constant time or an operand.
 function editorTimerParameters(point, row, col, operand) {
   if (!isTimerOperand(operand)) return false;
   const net = editorSelectedNet();
@@ -4577,34 +4672,103 @@ function editorTimerParameters(point, row, col, operand) {
   if (!current.mode) return false;
   const limit = current.family === 'easy600' ? 5 : current.family === 'compact' ? 7 : 9;
   const modes = Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= limit).map(([key, label]) => [key, t(label)]));
-  const single = current.family === 'easy600';
+  const single = current.family === 'easy600', operands = current.family === 'easy800';
+  const keys = single ? ['i1'] : ['i1', 'i2'];
   const show = (range, units) => units === null ? '' : formatTimerValue(range, units);
   let shown = current.base;
-  const exact = { i1: current.i1 === null ? null : current.i1 * TIMER_UNIT_MS[current.base], i2: current.i2 === null ? null : current.i2 * TIMER_UNIT_MS[current.base] };
+  const exact = {}, kindOf = {};
   const fields = [
     { key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(modes), value: current.mode },
     { key: 'base', label: t('Time range'), kind: 'select', options: [['S', 'S'], ['MS', 'M:S'], ['HM', 'H:M']], value: current.base, half: true },
-    { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display, half: true },
-    { key: 'i1', label: t('Set value I1') + (current.i1 === null ? ' (' + t('operand: a value replaces it') + ')' : ''), kind: 'text', value: show(current.base, current.i1) }
+    { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display, half: true }
   ];
-  if (!single) fields.push({ key: 'i2', label: t('Set value I2') + ' (' + t('modes with two times') + ')', kind: 'text', value: show(current.base, current.i2) });
+  for (const key of keys) {
+    const units = current[key], slot = current[key + 'Operand'];
+    exact[key] = units === null ? null : units * TIMER_UNIT_MS[current.base];
+    kindOf[key] = slot ? slot.operand : 'const';
+    if (operands) fields.push({ key: key + 'kind', label: t(key === 'i1' ? 'Source I1' : 'Source I2'), kind: 'select', options: [['const', t('Constant')], ...Object.keys(EASY800_OPERANDS).map(name => [name, name])], value: kindOf[key] });
+    const caption = t(key === 'i1' ? 'Set value I1' : 'Set value I2') + (key === 'i2' ? ' (' + t('modes with two times') + ')' : '');
+    fields.push({ key, label: caption, kind: 'text', value: slot ? String(slot.number) : show(current.base, units) });
+  }
   editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
     const next = { mode: values.mode, base: values.base, display: values.display };
-    if (values.i1.trim() !== '') next.i1 = parseTimerValue(values.base, values.i1);
-    if (!single && values.i2.trim() !== '') next.i2 = parseTimerValue(values.base, values.i2);
+    for (const key of keys) {
+      const text = values[key].trim(), name = operands ? values[key + 'kind'] : 'const';
+      if (name !== 'const') {
+        if (!/^\d+$/.test(text)) throw new Error(t('Enter the number of the operand.'));
+        next[key] = { operand: name, number: Number(text) };
+      } else if (text !== '') next[key] = parseTimerValue(values.base, text);
+    }
     editorCommit(setTimerParameters(editorBuffer, net, operand.number, next), t('Parameters changed.'));
   }, (changed, inputs) => {
-    // another range keeps the time and shows it in its own unit; the exact time is remembered so that switching back and forth loses nothing
-    const keys = single ? ['i1'] : ['i1', 'i2'];
-    if (changed !== inputs.base) {
-      const key = keys.find(name => changed === inputs[name]);
-      if (key) { try { exact[key] = changed.value.trim() === '' ? null : parseTimerValue(shown, changed.value) * TIMER_UNIT_MS[shown]; } catch (error) { exact[key] = null; } }
+    const isConstant = key => !operands || inputs[key + 'kind'].value === 'const';
+    if (changed === inputs.base) {
+      // another range keeps the time and shows it in its own unit; the exact time is remembered so that switching back and forth loses nothing
+      for (const key of keys) {
+        if (isConstant(key) && exact[key] !== null) inputs[key].value = formatTimerValue(changed.value, Math.floor(exact[key] / TIMER_UNIT_MS[changed.value]));
+      }
+      shown = changed.value;
       return;
     }
     for (const key of keys) {
-      if (exact[key] !== null && exact[key] !== undefined) inputs[key].value = formatTimerValue(changed.value, Math.floor(exact[key] / TIMER_UNIT_MS[changed.value]));
+      if (changed === inputs[key] && isConstant(key)) {
+        try { exact[key] = changed.value.trim() === '' ? null : parseTimerValue(shown, changed.value) * TIMER_UNIT_MS[shown]; } catch (error) { exact[key] = null; }
+      }
+      if (operands && changed === inputs[key + 'kind']) {
+        if (isConstant(key)) inputs[key].value = formatTimerValue(shown, Math.floor((exact[key] ?? 0) / TIMER_UNIT_MS[shown]));
+        else if (!/^\d+$/.test(inputs[key].value.trim())) inputs[key].value = '1';
+      }
     }
-    shown = changed.value;
+  }, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
+  return true;
+}
+
+const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
+const isCounterOperand = operand => (operand.type > COUNTER_CLASS && operand.type <= COUNTER_CLASS + 8) || operand.type === COMPACT_COUNTER_TYPE || operand.type === EASY600_COUNTER_TYPE;
+
+// Operands of a counter relay (easy800): set values SH, SL, SV, output QV and the parameter display; returns false when they cannot be read.
+function editorCounterParameters(point, row, col, operand) {
+  if (!isCounterOperand(operand)) return false;
+  const net = editorSelectedNet();
+  const compactGrid = editorProject.circuits.find(item => item.net === net)?.columnCount === 7;
+  let current;
+  try { current = readCounterParameters(editorBuffer, net, operand.number); } catch (error) { return false; }
+  if (compactGrid !== (current.family !== 'easy800')) return false;
+  if (compactGrid) {
+    // EASY500, 600 and 700: one set value and the parameter display
+    editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
+      { key: 'value', label: t('Set value') + ' (0…9999)', kind: 'text', value: String(current.value) },
+      { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display }
+    ], values => {
+      if (!/^\d+$/.test(values.value.trim())) throw new Error(t('Enter a whole number.'));
+      editorCommit(setCounterParameters(editorBuffer, net, operand.number, { value: Number(values.value), display: values.display }), t('Parameters changed.'));
+    }, null, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
+    return true;
+  }
+  const names = key => key === 'qv' ? EASY800_OUTPUT_OPERANDS : Object.keys(EASY800_OPERANDS);
+  const captions = { sh: 'SH', sl: 'SL', sv: 'SV', qv: 'QV' };
+  const fields = [];
+  for (const key of Object.keys(captions)) {
+    fields.push({ key: key + 'kind', label: captions[key], kind: 'select', options: [['', '–'], ...names(key).map(name => [name, name])], value: current[key]?.operand ?? '', half: true });
+    fields.push({ key, label: t('Number'), kind: 'text', value: current[key] ? String(current[key].number) : '', half: true });
+  }
+  fields.push({ key: 'display', label: t('Show parameters'), kind: 'check', value: current.display });
+  editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
+    const next = { display: values.display };
+    for (const key of Object.keys(captions)) {
+      const name = values[key + 'kind'], text = values[key].trim();
+      if (!name) { next[key] = null; continue; }
+      if (!/^\d+$/.test(text)) throw new Error(t('Enter the number of the operand.'));
+      next[key] = { operand: name, number: Number(text) };
+    }
+    editorCommit(setCounterParameters(editorBuffer, net, operand.number, next), t('Parameters changed.'));
+  }, (changed, inputs) => {
+    // an operand without a number starts with 1, no operand clears the number
+    for (const key of Object.keys(captions)) {
+      if (changed !== inputs[key + 'kind']) continue;
+      if (!changed.value) inputs[key].value = '';
+      else if (!/^\d+$/.test(inputs[key].value.trim())) inputs[key].value = '1';
+    }
   }, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
   return true;
 }
@@ -4641,7 +4805,7 @@ function editorPlaceCounter(point, row, col, coil) {
   editorPopup(point, t('Counter') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'C_' : 'OF', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true }
-  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t('Mode and time can be set in easySoft.')));
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t('Click the block to set its operands.')));
 }
 
 // Removes the element in a cell: an I, Q or M element alone, a function block as a whole with its registry entry.
