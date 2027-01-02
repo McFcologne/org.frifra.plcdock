@@ -2705,6 +2705,13 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
     if (!stored) fail('this relay has a mode that is not supported yet');
     if (requested && requested !== stored) fail('this block number is used with another mode');
     mode = stored;
+  } else if (known >= 0 && compact && !counter && !timeSwitch) {
+    // the record of a compact relay keeps its mode (EASY600: byte 5, EASY500/700: dword 4); another mode cannot be asked for
+    const value = easy600 ? src[at + 2 + known * size + 5] : view.getUint32(at + 2 + known * size + 4, true);
+    const stored = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === value);
+    if (!stored) fail('this relay has a mode that is not supported yet');
+    if (requested && requested !== stored) fail('this block number is used with another mode');
+    mode = stored;
   }
   if (known < 0 && timeSwitch) {
     // a time switch record is inserted in the order of the numbers
