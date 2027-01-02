@@ -2400,7 +2400,7 @@ function editProjectOperand(buf, net, row, col, operand, options = {}) {
     [2, 3].forEach(index => set(row, col, index, 0));
     [4, 5].forEach(index => set(row, col, index, through));
     const behind = cellAt(row, col + 1);
-    if (options.block) set(row, col + 1, 0, 0); // the registry number of a function block
+    if (options.block && !options.compact) set(row, col + 1, 0, 0); // the registry number of a function block
     if (stringEnd(behind) - behind !== 4) edits.push({ at: behind, remove: stringEnd(behind) - behind, insert: e60CString('') });
     holds = false;
   } else if (operand) {
@@ -2463,7 +2463,7 @@ function removeProjectBlock(buf, net, row, col, options = {}) {
   const slot = Math.max(net, 1) - 1;
   if (!first.grids.get(slot)) fail('no grid for NET-ID ' + net);
   const compact = isCompactModel(new TextDecoder('utf-16le').decode(first.src.subarray(first.listsEnd + 12, first.stringEnd(first.listsEnd + 8))));
-  if (compact) fail('this grid has no function block registry');
+  if (compact) return removeCompactBlock(buf, net, row, col);
   const columns = 9, rows = 256, base = 10 * 257 - 1;
   const view = layout => ({ cells: (() => { const g = layout.grids.get(slot), list = []; for (let p = g.start; p < g.end; p = layout.stringEnd(p) + 44) list.push(p); return list; })(), layout });
   const word = (v, index, w) => { const cell = v.cells[index]; return v.layout.view.getUint32(cell + (v.layout.stringEnd(cell) - cell) + 4 * w, true); };
@@ -2513,6 +2513,38 @@ function removeProjectBlock(buf, net, row, col, options = {}) {
   return removeBlockParameters(e60ApplyEdits(bytes, edits), net, target);
 }
 
+// EASY500/600/700: a timing relay or counter is the operand type and number of its cells (no registry). All cells of the block and its
+// parameter record, if there is one, are removed.
+function removeCompactBlock(buf, net, row, col) {
+  const layout = scanProjectLayout(buf);
+  const { src, view, fail, grids, stringEnd, listsEnd } = layout;
+  const grid = grids.get(Math.max(net, 1) - 1);
+  if (!grid) fail('no grid for NET-ID ' + net);
+  const starts = [];
+  for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
+  const word = (r, c, index) => { const cell = starts[r * 10 - 1 + c]; return view.getUint32(cell + (stringEnd(cell) - cell) + 4 * index, true); };
+  const easy600 = isEasy600(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  const timerType = easy600 ? EASY600_TIMER_TYPE : COMPACT_TIMER_TYPE, counterType = easy600 ? EASY600_COUNTER_TYPE : COMPACT_COUNTER_TYPE;
+  const type = word(row, col, 7), number = word(row, col, 8);
+  if (type !== timerType && type !== counterType) fail('no function block in row ' + row + ', column ' + col);
+  let out = buf;
+  for (let r = 1; r <= 128; r++) {
+    for (let c = 0; c < 7; c++) {
+      if (word(r, c, 7) === type && word(r, c, 8) === number) out = editProjectOperand(out, net, r, c, null, { block: true, compact: true });
+    }
+  }
+  // the parameter record
+  const after = scanProjectLayout(out);
+  const counter = type === counterType;
+  const list = counter ? compactCounterList(after, net) : blockParameterList(after, net, true, false);
+  const readInstance = place => after.view.getUint32(place, true);
+  const index = Array.from({ length: list.recordCount }, (_, n) => readInstance(list.at + 2 + n * list.size + list.instanceAt)).indexOf(number);
+  if (index < 0) return out;
+  const bytes = after.src.slice();
+  new DataView(bytes.buffer).setUint16(list.at, list.recordCount - 1, true);
+  return e60ApplyEdits(bytes, [{ at: list.at + 2 + index * list.size, remove: list.size, insert: new Uint8Array(0) }]);
+}
+
 // Removes the parameter record of a block that has left the registry (timing relay or counter of an easy800 device).
 function removeBlockParameters(buf, net, entry) {
   const counter = entry.type === COUNTER_CLASS;
@@ -2550,6 +2582,9 @@ const COUNTER_FAMILIES = [100, 101, 102, 103, 104, 105, 106, 107, 108, 264, 265,
 // parameter record of a counter in an easy800 device (92 bytes, the block number in the dword at offset 9)
 const DEFAULT_COUNTER_RECORD = '447f080102000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
 const COMPACT_TIMER_TYPE = 294;
+// set value of a timing relay in EASY500/700 taken from the current value of a counter or another timing relay: the operand types of the grid, then the number
+const COMPACT_TIMER_SOURCES = { C: 288, T: 294 };
+const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
 const EASY600_TIMER_TYPE = 8;
 // parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
 const COMPACT_TIMER_RECORD = '01000000000000000000000087000000000000000000000000000000010000';
@@ -2576,8 +2611,13 @@ function placeProjectBlock(buf, net, row, col, block) {
   const compact = isCompactModel(model);
   if (!compact && !/^EASY 8/.test(model)) fail('function blocks cannot be placed in this device type yet');
   // the compact devices have the first eight modes, the EASY600 the first six
-  if (compact && (counter || (mode && TIMER_MODES[mode].mode > (isEasy600(model) ? 5 : 7)))) fail('this block cannot be placed in this device type yet');
+  if (compact && !counter && mode && TIMER_MODES[mode].mode > (isEasy600(model) ? 5 : 7)) fail('this block cannot be placed in this device type yet');
   if ((col === (compact ? 6 : 8)) !== (role === 'coil')) fail(role === 'coil' ? 'a coil belongs into the last column' : 'a contact cannot sit in the coil column');
+  // a counter of the compact devices has no parameter record until a value is edited: the cells are all there is to place
+  if (compact && counter) {
+    const operand = { type: isEasy600(model) ? EASY600_COUNTER_TYPE : COMPACT_COUNTER_TYPE, number, negated: false, fn: part === 'C_' ? 7 : part === 'RE' ? 4 : 0 };
+    return editProjectOperand(buf, net, row, col, operand, { place: true, block: true });
+  }
   const added = addProjectBlockEntry(buf, net, number, compact, mode, kind, part);
   const operand = compact
     ? { type: isEasy600(model) ? EASY600_TIMER_TYPE : COMPACT_TIMER_TYPE, number, negated: false, fn: role === 'coil' ? 5 : 0 }
@@ -2621,8 +2661,18 @@ function blockParameterList(layout, net, compact, counter) {
     const counterAt = timerAt + 2 + timers * (EASY600_TIMER_RECORD.length / 2), counters = view.getUint16(counterAt, true);
     if (timers > 99 || counters > 99) fail('parameter lists not known');
     at = counterAt + 2 + counters * EASY600_COUNTER_SIZE;
-  } else if (switchKind && compact) at -= 6; // EASY500/700: the weekly switches are in front of the timing relays
-  else if (easy600) at += 54;
+  } else if (compact && !easy600) {
+    // EASY500/700: the set starts 64 bytes before the position above; slot 29 holds the weekly switches (102 bytes per record), the timing
+    // relays are slot 59 and the other lists in front of them are empty (slots 6 and 7 hold a fixed marker)
+    const start = at - 64;
+    let place = start;
+    for (let index = 0; index < 59; index++) {
+      const count = view.getUint16(place, true);
+      if (index === 29) { if (count > 99) fail('parameter lists not known'); place += 2 + count * COMPACT_SWITCH_SIZE; }
+      else { if (count && index !== 6 && index !== 7) fail('parameter lists not known'); place += 2; } // slots 6 and 7 hold a fixed marker (0xFFFF, 0x00FF)
+    }
+    at = switchKind ? start + 58 : place;
+  } else if (easy600) at += 54;
   else for (let index = 0; index < TIMER_SLOT; index++) {
     const count = view.getUint16(at, true);
     if (compact ? count : (count && !BLOCK_LISTS[index])) fail('parameter lists not known');
@@ -2652,6 +2702,13 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   let mode = requested ?? 'on-delayed';
   if (known >= 0 && !compact && !counter && !timeSwitch) {
     const stored = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === view.getUint32(at + 2 + known * size + 0x21, true));
+    if (!stored) fail('this relay has a mode that is not supported yet');
+    if (requested && requested !== stored) fail('this block number is used with another mode');
+    mode = stored;
+  } else if (known >= 0 && compact && !counter && !timeSwitch) {
+    // the record of a compact relay keeps its mode (EASY600: byte 5, EASY500/700: dword 4); another mode cannot be asked for
+    const value = easy600 ? src[at + 2 + known * size + 5] : view.getUint32(at + 2 + known * size + 4, true);
+    const stored = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === value);
     if (!stored) fail('this relay has a mode that is not supported yet');
     if (requested && requested !== stored) fail('this block number is used with another mode');
     mode = stored;
@@ -2905,6 +2962,10 @@ function readTimerParameters(buf, net, number) {
     if (u32(at1) === TIME_CONSTANT) i1 = u32(at1 + 4) * scale;
     if (u32(at2) === TIME_CONSTANT) i2 = u32(at2 + 4) * scale;
     if (family === 'easy800') { i1Operand = readEasy800Operand(view, at + at1); i2Operand = readEasy800Operand(view, at + at2); }
+    else {
+      const source = fieldAt => { const name = Object.keys(COMPACT_TIMER_SOURCES).find(key => COMPACT_TIMER_SOURCES[key] === u32(fieldAt)); return name ? { operand: name, number: u32(fieldAt + 4) } : null; };
+      i1Operand = source(at1); i2Operand = source(at2);
+    }
   }
   const mode = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === modeValue);
   return { mode, base: TIMER_RANGES[base], i1, i2, i1Operand, i2Operand, display, family };
@@ -2925,9 +2986,14 @@ function setTimerParameters(buf, net, number, values) {
   const i1 = values.i1 ?? current.i1 ?? current.i1Operand;
   const i2 = twoTimes ? (values.i2 ?? current.i2 ?? current.i2Operand ?? 0) : (isOperand(i1) ? null : 0);
   if (i1 === null || i1 === undefined) fail('the set value of this relay is not a constant: give a value');
-  if (family !== 'easy800' && (isOperand(i1) || isOperand(i2))) fail('operands as set values can only be set in easy800 devices');
+  if (family !== 'easy800' && family !== 'compact' && (isOperand(i1) || isOperand(i2))) fail('operands as set values can only be set in easy700 and easy800 devices');
   const step = range === 'S' ? (family === 'easy800' ? 5 : 10) : 1, limit = timerLimit(family, range);
   for (const value of twoTimes ? [i1, i2] : [i1]) {
+    if (isOperand(value) && family === 'compact') {
+      if (!(value.operand in COMPACT_TIMER_SOURCES)) fail('this operand cannot be used here');
+      if (!Number.isInteger(value.number) || value.number < 1 || value.number > 16) fail('operand number outside the range of the device');
+      continue;
+    }
     if (isOperand(value)) { checkEasy800Operand(value, fail); continue; }
     if (!Number.isInteger(value) || value < 0 || value > limit || value % step) fail('time outside the range of the device');
   }
@@ -2946,8 +3012,14 @@ function setTimerParameters(buf, net, number, values) {
     const scale = range === 'S' ? 10 : 1;
     data.setUint32(at + 4, TIMER_MODES[mode].mode, true);
     data.setUint32(at + 8, baseValue, true);
-    data.setUint32(at + 12, TIME_CONSTANT, true); data.setUint32(at + 16, i1 / scale, true); out[at + 28] = 1;
-    data.setUint32(at + 20, twoTimes ? TIME_CONSTANT : 0, true); data.setUint32(at + 24, twoTimes ? i2 / scale : 0, true); out[at + 29] = twoTimes ? 1 : 0;
+    // a constant is the marker 0x87 with the time and flag 1; a counter or timing relay is its operand type with the number and flag 0
+    const putInput = (fieldAt, flagAt, slot) => {
+      const constant = slot !== null && !isOperand(slot);
+      data.setUint32(at + fieldAt, slot === null ? 0 : constant ? TIME_CONSTANT : COMPACT_TIMER_SOURCES[slot.operand], true);
+      data.setUint32(at + fieldAt + 4, slot === null ? 0 : constant ? slot / scale : slot.number, true);
+      out[at + flagAt] = constant ? 1 : 0;
+    };
+    putInput(12, 28, i1); putInput(20, 29, twoTimes ? i2 : null);
     out[at + 30] = display ? 0 : 1;
   } else {
     data.setUint32(at + 0x21, TIMER_MODES[mode].mode, true);
@@ -2996,10 +3068,11 @@ function readCounterParameters(buf, net, number) {
   if (ctx.compact) {
     // one set value (0 to 9999, a constant) and the parameter display; without a stored record the defaults apply
     const family = ctx.easy600 ? 'easy600' : 'compact';
-    if (ctx.index < 0) return { family, value: 0, display: true };
-    return ctx.easy600
-      ? { family, value: view.getUint32(at + 1, true), display: src[at] === 1 }
-      : { family, value: view.getUint32(at + 12, true), display: src[at + 20] === 0 };
+    if (ctx.index < 0) return { family, value: 0, source: null, display: true };
+    if (ctx.easy600) return { family, value: view.getUint32(at + 1, true), source: null, display: src[at] === 1 };
+    // EASY500/700: the set value is a constant or the current value of a counter (C) or timing relay (T): marker at offset 8, value or number at offset 12
+    const marker = view.getUint32(at + 8, true), name = Object.keys(COMPACT_TIMER_SOURCES).find(key => COMPACT_TIMER_SOURCES[key] === marker);
+    return { family, value: name ? null : view.getUint32(at + 12, true), source: name ? { operand: name, number: view.getUint32(at + 12, true) } : null, display: src[at + 20] === 0 };
   }
   const result = { family: 'easy800', display: src[at + size - 2] === 1 };
   for (const [key, offset] of Object.entries(COUNTER_FIELDS)) result[key] = readEasy800Operand(view, at + offset);
@@ -3013,11 +3086,15 @@ function setCounterParameters(buf, net, number, values) {
   const { src, fail } = layout;
   const current = readCounterParameters(buf, net, number);
   if (ctx.compact) {
-    const value = values.value ?? current.value, display = values.display ?? current.display;
-    if (!Number.isInteger(value) || value < 0 || value > 9999) fail('set value outside the range of the device');
+    const source = values.source !== undefined ? values.source : values.value !== undefined ? null : current.source;
+    const value = values.value ?? current.value ?? 0, display = values.display ?? current.display;
+    if (source) {
+      if (ctx.easy600) fail('operands as set values can only be set in easy700 and easy800 devices');
+      if (!(source.operand in COMPACT_TIMER_SOURCES) || !Number.isInteger(source.number) || source.number < 1 || source.number > 16) fail('this operand cannot be used here');
+    } else if (!Number.isInteger(value) || value < 0 || value > 9999) fail('set value outside the range of the device');
     const record = new Uint8Array(size), fields = new DataView(record.buffer);
     if (ctx.easy600) { record[0] = display ? 1 : 0; fields.setUint32(1, value, true); fields.setUint32(5, number, true); }
-    else { fields.setUint32(0, number, true); fields.setUint32(8, TIME_CONSTANT, true); fields.setUint32(12, value, true); record[20] = display ? 0 : 1; }
+    else { fields.setUint32(0, number, true); fields.setUint32(8, source ? COMPACT_TIMER_SOURCES[source.operand] : TIME_CONSTANT, true); fields.setUint32(12, source ? source.number : value, true); record[20] = display ? 0 : 1; }
     const out = src.slice();
     if (ctx.index >= 0) { out.set(record, at); return out.buffer; }
     // a counter without stored parameters gets a record, in the order of the numbers
@@ -4789,7 +4866,8 @@ function editorTimerParameters(point, row, col, operand) {
   if (!current.mode) return false;
   const limit = current.family === 'easy600' ? 5 : current.family === 'compact' ? 7 : 9;
   const modes = Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= limit).map(([key, label]) => [key, t(label)]));
-  const single = current.family === 'easy600', operands = current.family === 'easy800';
+  const single = current.family === 'easy600', operands = current.family === 'easy800' || current.family === 'compact';
+  const sources = current.family === 'compact' ? Object.keys(COMPACT_TIMER_SOURCES) : Object.keys(EASY800_OPERANDS);
   const keys = single ? ['i1'] : ['i1', 'i2'];
   const show = (range, units) => units === null ? '' : formatTimerValue(range, units);
   let shown = current.base;
@@ -4803,7 +4881,7 @@ function editorTimerParameters(point, row, col, operand) {
     const units = current[key], slot = current[key + 'Operand'];
     exact[key] = units === null ? null : units * TIMER_UNIT_MS[current.base];
     kindOf[key] = slot ? slot.operand : 'const';
-    if (operands) fields.push({ key: key + 'kind', label: t(key === 'i1' ? 'Source I1' : 'Source I2'), kind: 'select', options: [['const', t('Constant')], ...Object.keys(EASY800_OPERANDS).map(name => [name, name])], value: kindOf[key] });
+    if (operands) fields.push({ key: key + 'kind', label: t(key === 'i1' ? 'Source I1' : 'Source I2'), kind: 'select', options: [['const', t('Constant')], ...sources.map(name => [name, name])], value: kindOf[key] });
     const caption = t(key === 'i1' ? 'Set value I1' : 'Set value I2') + (key === 'i2' ? ' (' + t('modes with two times') + ')' : '');
     fields.push({ key, label: caption, kind: 'text', value: slot ? String(slot.number) : show(current.base, units) });
   }
@@ -4840,7 +4918,6 @@ function editorTimerParameters(point, row, col, operand) {
   return true;
 }
 
-const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
 // Time switches: the weekly switch (H in EASY500/600/700, HW in EASY800) and the yearly switch (HY, EASY800). Four channels, each with days and
 // times (weekly) or two dates (yearly); an empty first day or an empty on date leaves the channel unused.
 const SWITCH_OPERAND_TYPES = { 142: 'HW', 140: 'HY' };
@@ -4907,12 +4984,15 @@ function editorCounterParameters(point, row, col, operand) {
   if (compactGrid !== (current.family !== 'easy800')) return false;
   if (compactGrid) {
     // EASY500, 600 and 700: one set value and the parameter display
+    const sources = current.family === 'compact';
     editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
-      { key: 'value', label: t('Set value') + ' (0…9999)', kind: 'text', value: String(current.value) },
+      ...(sources ? [{ key: 'kind', label: t('Source of the set value'), kind: 'select', options: [['const', t('Constant')], ...Object.keys(COMPACT_TIMER_SOURCES).map(name => [name, name])], value: current.source?.operand ?? 'const' }] : []),
+      { key: 'value', label: t('Set value') + ' (0…9999)', kind: 'text', value: String(current.source ? current.source.number : current.value) },
       { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display }
     ], values => {
-      if (!/^\d+$/.test(values.value.trim())) throw new Error(t('Enter a whole number.'));
-      editorCommit(setCounterParameters(editorBuffer, net, operand.number, { value: Number(values.value), display: values.display }), t('Parameters changed.'));
+      if (!/^\d+$/.test(values.value.trim())) throw new Error(t(sources && values.kind !== 'const' ? 'Enter the number of the operand.' : 'Enter a whole number.'));
+      const next = sources && values.kind !== 'const' ? { source: { operand: values.kind, number: Number(values.value) } } : { source: null, value: Number(values.value) };
+      editorCommit(setCounterParameters(editorBuffer, net, operand.number, { ...next, display: values.display }), t('Parameters changed.'));
     }, null, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
     return true;
   }
@@ -4967,16 +5047,16 @@ function editorPlaceTimer(point, row, col, coil) {
 function editorPlaceCounter(point, row, col, coil) {
   const net = editorSelectedNet();
   const circuit = editorProject.circuits.find(item => item.net === net);
-  if (circuit.columnCount === 7) { editorStatus(t('This block cannot be placed in this device type yet.'), true); return; }
+  const compactGrid = circuit.columnCount === 7;
   const used = [];
-  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && cell.operand.type > COUNTER_CLASS && cell.operand.type <= COUNTER_CLASS + 8) used.push(cell.operand.number);
+  for (const { columns } of circuit.rows) for (const cell of columns) if (cell.operand && (compactGrid ? [COMPACT_COUNTER_TYPE, EASY600_COUNTER_TYPE].includes(cell.operand.type) : cell.operand.type > COUNTER_CLASS && cell.operand.type <= COUNTER_CLASS + 8)) used.push(cell.operand.number);
   for (const entry of editorProject.blockParametersByNet?.[net] ?? editorProject.blockParameters ?? []) if (entry.name === 'C') used.push(entry.number);
   const next = coil ? Math.max(0, ...used) + 1 : Math.max(1, ...used);
   const parts = coil ? { C_: 'C..C_ · ' + t('count'), RE: 'C..RE · ' + t('reset') } : { OF: 'C..OF · ' + t('output') };
   editorPopup(point, t('Counter') + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'C_' : 'OF', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true }
-  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t('Click the block to set its operands.')));
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { kind: 'counter', part: values.part, number: values.number }), t('Function block placed.') + ' ' + t(compactGrid ? 'Click the block to set its set value.' : 'Click the block to set its operands.')));
 }
 
 // Removes the element in a cell: an I, Q or M element alone, a function block as a whole with its registry entry.

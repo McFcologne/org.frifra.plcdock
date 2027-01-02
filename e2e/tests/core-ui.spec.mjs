@@ -120,12 +120,20 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
   await page.locator('.ed-hit-slot[data-row="1"][data-col="6"]').click({force: true});
   await expect(page.locator('.ed-pop select').last().locator('option')).toHaveCount(6);
 
-  // the placed relay gets its mode and time range changed and a set value entered in the parameter popup
+  // T01 is still used by its contact, so the stored mode (on-delayed) is kept: another mode is refused at placement
   await page.locator('.ed-pop select').last().selectOption({label: 'flashing'});
+  await page.locator('.ed-pop input[type=number]').fill('1');
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('another mode');
+  await page.locator('.ed-el[data-type="40"]').click();
+  await page.locator('.ed-hit-slot[data-row="1"][data-col="6"]').click({force: true});
+  await page.locator('.ed-pop input[type=number]').fill('1');
   await page.locator('.ed-pop button[type=submit]').click();
   await expect(page.locator('#ed-status')).toContainText('Function block placed');
   await page.locator('.ed-hit-cell[data-row="1"][data-col="6"]').click({force: true});
   const popup = page.locator('.ed-pop');
+  // the placed relay gets its mode and time range changed and a set value entered in the parameter popup
+  await popup.locator('label', {hasText: /^Mode/}).locator('select').selectOption({label: 'flashing'});
   const i1 = popup.locator('label', {hasText: /^Set value I1/}).locator('input');
   const range = popup.locator('label', {hasText: /^Time range/}).locator('select');
   await i1.fill('90.000');
@@ -201,18 +209,18 @@ test('editor reads and writes the counters of easy500, easy600 and easy700', asy
   };
   const read = () => page.evaluate(() => [1, 2].map(number => readCounterParameters(editorBuffer, editorSelectedNet(), number)));
   await load('easy700-counters.e60');
-  expect(await read()).toEqual([{family: 'compact', value: 9999, display: false}, {family: 'compact', value: 7, display: true}]);
+  expect(await read()).toEqual([{family: 'compact', value: 9999, source: null, display: false}, {family: 'compact', value: 7, source: null, display: true}]);
   await load('easy600-counters.e60');
-  expect(await read()).toEqual([{family: 'easy600', value: 250, display: true}, {family: 'easy600', value: 9999, display: true}]);
+  expect(await read()).toEqual([{family: 'easy600', value: 250, source: null, display: true}, {family: 'easy600', value: 9999, source: null, display: true}]);
   // a counter without a stored record has the defaults; writing a value stores a record in the order of the numbers
   await load('easy500-counters-unedited.e60');
-  expect(await read()).toEqual([{family: 'compact', value: 0, display: true}, {family: 'compact', value: 0, display: true}]);
+  expect(await read()).toEqual([{family: 'compact', value: 0, source: null, display: true}, {family: 'compact', value: 0, source: null, display: true}]);
   expect(await page.evaluate(() => {
     const net = editorSelectedNet();
     let buf = setCounterParameters(editorBuffer, net, 2, {value: 7});
     buf = setCounterParameters(buf, net, 1, {value: 9999, display: false});
     return [1, 2].map(number => readCounterParameters(buf, net, number));
-  })).toEqual([{family: 'compact', value: 9999, display: false}, {family: 'compact', value: 7, display: true}]);
+  })).toEqual([{family: 'compact', value: 9999, source: null, display: false}, {family: 'compact', value: 7, source: null, display: true}]);
   expect(await page.evaluate(() => { try { setCounterParameters(editorBuffer, editorSelectedNet(), 1, {value: 10000}); return 'accepted'; } catch (error) { return 'refused'; } })).toBe('refused');
 });
 
@@ -240,6 +248,15 @@ test('editor reads and writes the time switches of easy500/600/700 and easy800',
   expect(await read('HW', 2)).toMatchObject({channels: [{days: [5, 6], on: [8, 0], off: [23, 59]}, {days: [0, 2], on: [12, 0], off: [13, 15]}, null, null], display: [false, false, true, true]});
   expect(await read('HY', 1)).toMatchObject({channels: [
     {on: {year: null, month: 4, day: 1}, off: {year: null, month: 9, day: 30}}, {on: {year: 2027, month: 9, day: 3}, off: {year: 2027, month: 10, day: 8}}, null, null], display: [true, false, true, true]});
+  // easy500/700: the weekly switches stand in front of the timing relays, so timing relays and counters are found behind them
+  await load('easy700-timeswitches.e60');
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), before = JSON.stringify([1, 2, 3].map(number => readSwitchParameters(editorBuffer, net, 'H', number)));
+    let buf = addProjectBlockEntry(editorBuffer, net, 1, true, 'on-delayed', 'timer').buffer;
+    buf = setTimerParameters(buf, net, 1, {i1: 12000});
+    buf = setCounterParameters(buf, net, 1, {value: 123});
+    return before === JSON.stringify([1, 2, 3].map(number => readSwitchParameters(buf, net, 'H', number))) && readTimerParameters(buf, net, 1).i1 === 12000 && readCounterParameters(buf, net, 1).value === 123;
+  })).toBe(true);
   // the weekly switches of easy600 follow the counters and timing relays: with stored parameters of both they are found and read correctly
   await load('easy600-timers-counters-switches.e60');
   expect(await read('H', 3)).toMatchObject(week);
@@ -271,4 +288,99 @@ test('editor reads and writes the time switches of easy500/600/700 and easy800',
     const buf = setSwitchParameters(editorBuffer, net, 'HY', 2, {channels: [{on: {year: null, month: 5, day: 2}, off: {year: 2031, month: 10, day: 31}}, null, null, null]});
     return readSwitchParameters(buf, net, 'HY', 2).channels[0];
   })).toEqual({on: {year: null, month: 5, day: 2}, off: {year: 2031, month: 10, day: 31}});
+});
+
+test('editor places and removes counters and timing relays of easy500/600/700', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy600-timers-counters-switches.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  const state = () => page.evaluate(() => {
+    const net = editorSelectedNet(), value = fn => { try { return fn(); } catch (error) { return null; } };
+    return {
+      switches: [1, 2, 3].map(number => readSwitchParameters(editorBuffer, net, 'H', number).channels.filter(Boolean).length),
+      counters: [1, 2, 3].map(number => value(() => readCounterParameters(editorBuffer, net, number).value)),
+      timers: [1, 2].map(number => value(() => readTimerParameters(editorBuffer, net, number).i1))
+    };
+  });
+  expect(await state()).toEqual({switches: [1, 2, 4], counters: [123, 9, 0], timers: [12000, 3500]});
+  // a block is removed with its cells and its stored parameters; the other blocks and the time switches stay
+  await page.locator('.ed-hit-cell[data-row="4"][data-col="6"]').click({force: true});
+  await page.getByRole('button', {name: 'Remove function block'}).click();
+  await expect(page.locator('#ed-status')).toContainText('Function block removed');
+  await page.locator('.ed-hit-cell[data-row="6"][data-col="6"]').click({force: true});
+  await page.getByRole('button', {name: 'Remove function block'}).click();
+  expect(await state()).toEqual({switches: [1, 2, 4], counters: [0, 9, 0], timers: [null, 3500]});
+  // a counter is placed from the palette and gets the next free number (C03, as C02 exists); its set value is stored on the first change
+  await page.locator('.ed-el[data-type="100"]').click();
+  await page.locator('.ed-hit-slot[data-row="6"][data-col="6"]').click({force: true});
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Function block placed');
+  await page.locator('.ed-hit-cell[data-row="6"][data-col="6"]').click({force: true});
+  await page.locator('.ed-pop input[type=text]').first().fill('42');
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Parameters changed');
+  expect((await state()).counters).toEqual([0, 9, 42]);
+  // a relay that exists keeps its mode: asking for another mode is refused
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet();
+    const place = mode => { try { placeProjectBlock(editorBuffer, net, 12, 6, {number: 2, part: 'EN', mode}); return 'placed'; } catch (error) { return error.message; } };
+    return [place('flashing'), place('on-delayed'), place('off-delayed')]; // T02 is stored as on-delayed
+  })).toEqual([expect.stringContaining('another mode'), 'placed', expect.stringContaining('another mode')]);
+});
+
+test('editor removes easy800 timing relays and counters with their parameters', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy800-block-operands.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // T01 (first rung) and C01 (first counter rung) are removed, T02 and C02 keep their operands
+  for (const row of [1, 21]) {
+    await page.locator(`.ed-hit-cell[data-row="${row}"][data-col="8"]`).click({force: true});
+    await page.getByRole('button', {name: 'Remove function block'}).click();
+  }
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), read = (fn, number) => { try { return fn(editorBuffer, net, number).i1Operand || fn(editorBuffer, net, number).sh; } catch (error) { return null; } };
+    return [read(readTimerParameters, 1), read(readTimerParameters, 2), read(readCounterParameters, 1), read(readCounterParameters, 2)];
+  })).toEqual([null, {operand: 'AR', number: 1}, null, {operand: 'MW', number: 5}]);
+});
+
+test('editor reads and writes counters and timing relays as set values of easy700 timing relays', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy700-timer-variants.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // C01 as set value of T01; T02 is on/off-delayed in minutes and seconds with T01 as I1 and 2:50 as I2
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), one = readTimerParameters(editorBuffer, net, 1), two = readTimerParameters(editorBuffer, net, 2);
+    let buf = setTimerParameters(editorBuffer, net, 1, {i1: {operand: 'T', number: 2}});
+    buf = setTimerParameters(buf, net, 1, {i1: {operand: 'C', number: 1}});
+    return [one.i1Operand, two.mode, two.base, two.i1Operand, two.i2, new Uint8Array(buf).every((byte, index) => byte === new Uint8Array(editorBuffer)[index])];
+  })).toEqual([{operand: 'C', number: 1}, 'on-off-delayed', 'MS', {operand: 'T', number: 1}, 170, true]);
+});
+
+test('editor reads and writes the counter or timing relay as set value of an easy700 counter', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy700-counter-variants.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // C01 counts up to T02, C02 to C01; a constant replaces the source
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), read = number => readCounterParameters(editorBuffer, net, number);
+    const buf = setCounterParameters(editorBuffer, net, 2, {value: 77});
+    return [read(1).source, read(2).source, read(2).display, readCounterParameters(buf, net, 2).value, readCounterParameters(buf, net, 2).source];
+  })).toEqual([{operand: 'T', number: 2}, {operand: 'C', number: 1}, false, 77, null]);
+  await page.locator('.ed-hit-cell[data-row="4"][data-col="6"]').click({force: true});
+  await expect(page.locator('.ed-pop')).toContainText('Source of the set value');
+});
+
+test('editor reads the variables of an easy500 written by PlcDock and saved by easySoft', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy500-variants.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet();
+    return [readTimerParameters(editorBuffer, net, 1).i1Operand, readTimerParameters(editorBuffer, net, 2).i2, readCounterParameters(editorBuffer, net, 1).source, readCounterParameters(editorBuffer, net, 2).display];
+  })).toEqual([{operand: 'C', number: 1}, 170, {operand: 'T', number: 2}, false]);
 });
