@@ -289,7 +289,7 @@ Device families compared (empty files of easy512, easy619 and easy719 as saved b
 | Weekly time switch record | 102 bytes | 102 bytes |
 | Byte for "parameter display on" | 0 | 1 |
 | Type numbers: counter / timing relay / weekly switch | 288 / 294 / 290 | 7 / 8 / 9 |
-| Order of the lists | weekly switch list, 29 other counts, timing relay list, counter list (an empty list is one 16-bit count) | timing relay list, counter list, weekly switch list |
+| Order of the lists | weekly switch list, 29 other counts, timing relay list, counter list (an empty list is one 16-bit count) | timing relay list, counter list, weekly switch list; each list starts right behind the records of the one before (`easy600-timers-counters-switches.e60`) |
 
 The display byte is 1 for "off" in easy500/700 (counter: byte 20 of the record; time switch: the first byte of a channel) and 1 for "on" in easy600. Only one device of each family was tested (easy512, easy619, easy719).
 
