@@ -215,3 +215,52 @@ test('editor reads and writes the counters of easy500, easy600 and easy700', asy
   })).toEqual([{family: 'compact', value: 9999, display: false}, {family: 'compact', value: 7, display: true}]);
   expect(await page.evaluate(() => { try { setCounterParameters(editorBuffer, editorSelectedNet(), 1, {value: 10000}); return 'accepted'; } catch (error) { return 'refused'; } })).toBe('refused');
 });
+
+test('editor reads and writes the time switches of easy500/600/700 and easy800', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  const load = async file => {
+    await page.goto(app.baseURL + '/index.html');
+    await page.getByRole('button', {name: 'E60 Editor'}).click();
+    await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60', file));
+    await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  };
+  const read = (kind, number) => page.evaluate(([k, n]) => readSwitchParameters(editorBuffer, editorSelectedNet(), k, n), [kind, number]);
+  // weekly switch H03 with four channels (days: Mon 0 … Sun 6), the same values in easy600 and easy700
+  const week = {
+    channels: [{days: [0, 0], on: [9, 11], off: [11, 0]}, {days: [1, 2], on: [21, 20], off: [22, 26]}, {days: [0, 5], on: [8, 30], off: [9, 30]}, {days: [5, 6], on: [16, 15], off: [16, 45]}],
+    display: [true, true, true, true]
+  };
+  for (const file of ['easy700-timeswitches.e60', 'easy600-timeswitches.e60']) {
+    await load(file);
+    expect(await read('H', 3)).toMatchObject(week);
+    expect((await read('H', 2)).display).toEqual([false, false, true, true]);
+  }
+  await load('easy800-timeswitches.e60');
+  expect(await read('HW', 2)).toMatchObject({channels: [{days: [5, 6], on: [8, 0], off: [23, 59]}, {days: [0, 2], on: [12, 0], off: [13, 15]}, null, null], display: [false, false, true, true]});
+  expect(await read('HY', 1)).toMatchObject({channels: [
+    {on: {year: null, month: 4, day: 1}, off: {year: null, month: 9, day: 30}}, {on: {year: 2027, month: 9, day: 3}, off: {year: 2027, month: 10, day: 8}}, null, null], display: [true, false, true, true]});
+  // the popup changes channel A of the weekly switch; unused channels stay unused
+  await page.locator('.ed-hit-cell[data-row="2"][data-col="0"]').click({force: true});
+  const popup = page.locator('.ed-pop');
+  await popup.locator('select').nth(0).selectOption('1');
+  await popup.locator('select').nth(1).selectOption('3');
+  await popup.locator('input[type=text]').nth(0).fill('7:05');
+  await popup.locator('input[type=text]').nth(1).fill('22:10');
+  await popup.locator('button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('Parameters changed');
+  expect(await read('HW', 2)).toMatchObject({channels: [{days: [1, 3], on: [7, 5], off: [22, 10]}, {days: [0, 2], on: [12, 0], off: [13, 15]}, null, null]});
+  // a wrong time is refused
+  await page.locator('.ed-hit-cell[data-row="2"][data-col="0"]').click({force: true});
+  await popup.locator('input[type=text]').nth(0).fill('25:00');
+  await popup.locator('button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('HH:MM');
+  // an easy800 switch without a stored record gets one with its registry entry; a year without a value stays empty
+  await load('easy800-timeswitches-unedited.e60');
+  expect(await read('HY', 2)).toMatchObject({channels: [null, null, null, null], display: [true, true, true, true]});
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet();
+    const buf = setSwitchParameters(editorBuffer, net, 'HY', 2, {channels: [{on: {year: null, month: 5, day: 2}, off: {year: 2031, month: 10, day: 31}}, null, null, null]});
+    return readSwitchParameters(buf, net, 'HY', 2).channels[0];
+  })).toEqual({on: {year: null, month: 5, day: 2}, off: {year: 2031, month: 10, day: 31}});
+});

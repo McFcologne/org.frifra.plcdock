@@ -2598,7 +2598,10 @@ function blockParameterList(layout, net, compact, counter) {
   const sets = records.length === 1
     ? [records[0].start + (version === 9 ? (easy600 ? 917 : 981) : 860) + 2 * src[records[0].start + 793]]
     : [records[1].start + 939 + 38];
-  const SLOTS = 45, TIMER_SLOT = compact ? 27 : counter ? 4 : 3, size = compact ? (easy600 ? EASY600_TIMER_RECORD : COMPACT_TIMER_RECORD).length / 2 : BLOCK_LISTS[TIMER_SLOT].size;
+  // `counter` is false (timing relays), true (counters) or the name of a time switch (HW, HY; H in EASY500/600/700)
+  const switchKind = typeof counter === 'string' ? counter : null;
+  const SLOTS = 45, TIMER_SLOT = compact ? 27 : switchKind ? SWITCH_KINDS[switchKind].slot : counter ? 4 : 3;
+  const size = switchKind ? (compact ? COMPACT_SWITCH_SIZE : BLOCK_LISTS[TIMER_SLOT].size) : compact ? (easy600 ? EASY600_TIMER_RECORD : COMPACT_TIMER_RECORD).length / 2 : BLOCK_LISTS[TIMER_SLOT].size;
   if (records.length === 2) {
     // the sets follow each other; an empty set is one count per slot
     let at = sets[0];
@@ -2612,7 +2615,8 @@ function blockParameterList(layout, net, compact, counter) {
   if (slot >= sets.length) fail('no parameter list for NET-ID ' + net);
   let at = sets[slot];
   // the EASY600 count word of the timing relays is at a fixed place (the counts before it are not a list of slots there)
-  if (easy600) at += 54;
+  if (switchKind && compact) at += easy600 ? 58 : -6; // the weekly time switches of the compact devices
+  else if (easy600) at += 54;
   else for (let index = 0; index < TIMER_SLOT; index++) {
     const count = view.getUint16(at, true);
     if (compact ? count : (count && !BLOCK_LISTS[index])) fail('parameter lists not known');
@@ -2620,13 +2624,13 @@ function blockParameterList(layout, net, compact, counter) {
   }
   const recordCount = view.getUint16(at, true);
   if (recordCount > 99) fail('parameter lists not known');
-  const instanceAt = easy600 ? 1 : compact ? 0 : 9;
+  const instanceAt = switchKind ? (compact ? 100 : 9) : easy600 ? 1 : compact ? 0 : 9;
   return { at, size, instanceAt, recordCount, easy600 };
 }
 
 // Registry entry (easy800 only), name table entry and default parameter record of a timing relay; existing entries stay as they are.
 function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'timer', part) {
-  const counter = kind === 'counter';
+  const counter = kind === 'counter', timeSwitch = kind in SWITCH_KINDS || kind === 'H' ? kind : null;
   const layout = scanProjectLayout(buf);
   const { src, view, fail, grids, stringEnd, readNameTable, listsEnd } = layout;
   const slot = Math.max(net, 1) - 1;
@@ -2635,17 +2639,24 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   const out = src.slice();
   const data = new DataView(out.buffer);
   const edits = [];
-  const { at, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, counter);
-  const existing = Array.from({ length: recordCount }, (_, n) => view.getUint32(at + 2 + n * size + instanceAt, true));
+  const { at, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, timeSwitch ?? counter);
+  const readInstance = timeSwitch && compact ? place => view.getUint16(place, true) : place => view.getUint32(place, true);
+  const existing = Array.from({ length: recordCount }, (_, n) => readInstance(at + 2 + n * size + instanceAt));
   const known = existing.indexOf(number);
   let mode = requested ?? 'on-delayed';
-  if (known >= 0 && !compact && !counter) {
+  if (known >= 0 && !compact && !counter && !timeSwitch) {
     const stored = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === view.getUint32(at + 2 + known * size + 0x21, true));
     if (!stored) fail('this relay has a mode that is not supported yet');
     if (requested && requested !== stored) fail('this block number is used with another mode');
     mode = stored;
   }
-  if (known < 0) {
+  if (known < 0 && timeSwitch) {
+    // a time switch record is inserted in the order of the numbers
+    const record = defaultSwitchRecord(timeSwitch, number, easy600);
+    if (record.length !== size) fail('bad default record');
+    data.setUint16(at, recordCount + 1, true);
+    edits.push({ at: at + 2 + existing.filter(item => item < number).length * size, remove: 0, insert: record });
+  } else if (known < 0) {
     if (existing.some(item => item >= number)) fail('the number of a new block must be larger than the numbers in use');
     const record = Uint8Array.from((compact ? (easy600 ? EASY600_TIMER_RECORD : COMPACT_TIMER_RECORD) : counter ? DEFAULT_COUNTER_RECORD : scanDeviceRecords(layout, listsEnd).length === 2 ? NETWORK_TIMER_RECORD : DEFAULT_TIMER_RECORD).match(/../g), byte => parseInt(byte, 16));
     if (record.length !== size) fail('bad default record');
@@ -2679,7 +2690,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   // registry: the cells of row 257 (easy800)
   let registry = 0;
   if (!compact) {
-    const blockClass = counter ? COUNTER_CLASS : TIMER_MODES[mode].cls;
+    const blockClass = counter ? COUNTER_CLASS : timeSwitch ? SWITCH_KINDS[timeSwitch].cls : TIMER_MODES[mode].cls;
     const starts = [];
     for (let p = grid.start; p < grid.end; p = stringEnd(p) + 44) starts.push(p);
     const base = 10 * 257 - 1;
@@ -2700,7 +2711,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
   }
   // name table: one empty entry per operand family of the block (family 8 for a timing relay)
   const table = readNameTable();
-  const families = (counter ? COUNTER_FAMILIES : [8]).filter(family => table && !table.entries.some(item => item.station === slot && item.code === ((number << 9) | family)));
+  const families = (counter ? COUNTER_FAMILIES : timeSwitch ? (compact ? [] : SWITCH_KINDS[timeSwitch].families) : [8]).filter(family => table && !table.entries.some(item => item.station === slot && item.code === ((number << 9) | family)));
   if (families.length) {
     const header = new Uint8Array(2);
     new DataView(header.buffer).setUint16(0, table.entries.length + families.length, true);
@@ -2716,6 +2727,106 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
     edits.push({ at: table.end, remove: 0, insert: entry, order: 2 });
   }
   return { buffer: e60ApplyEdits(out, edits), registry, mode };
+}
+
+// Time switches. EASY800: weekly (HW, 131 bytes) and yearly (HY, 131 bytes) switches with four channels each; EASY500/600/700: the weekly
+// switch H (102 bytes). A channel of a weekly switch has two days, an on and an off time; a channel of a yearly switch an on and an off date.
+// Days are Mon 0 … Sun 6 in this API; the files use Sun 0, Mon 1 … Sat 6 (EASY800) and Mon 1 … Sun 7 (EASY500/600/700).
+const SWITCH_KINDS = { HW: { slot: 5, cls: 141, families: [141, 142], year: false }, HY: { slot: 6, cls: 139, families: [139, 140], year: true } };
+const COMPACT_SWITCH_SIZE = 102, EASY800_SWITCH_HEADER = { HW: 0xb0, HY: 0x8c };
+
+function defaultSwitchRecord(kind, number, easy600) {
+  if (kind === 'H') {
+    const record = new Uint8Array(COMPACT_SWITCH_SIZE), fields = new DataView(record.buffer);
+    for (let channel = 0; channel < 4; channel++) {
+      const base = channel * 25;
+      record[base] = easy600 ? 1 : 0;
+      [0, -1, -1, 0, -1, -1].forEach((value, index) => fields.setInt32(base + 1 + 4 * index, value, true));
+    }
+    fields.setUint16(100, number, true);
+    return record;
+  }
+  const record = new Uint8Array(131), fields = new DataView(record.buffer);
+  record.set([EASY800_SWITCH_HEADER[kind], 0x7f, 7, 1]);
+  fields.setUint32(9, number, true);
+  for (let index = 0; index < 24; index++) fields.setInt32(29 + 4 * index, kind === 'HW' ? -1 : 0, true);
+  record.set([1, 1, 1, 1, 1, 0], 125);
+  return record;
+}
+
+function switchParameterContext(buf, net, kind, number) {
+  const layout = scanProjectLayout(buf);
+  const { src, view, fail, stringEnd, listsEnd } = layout;
+  const compact = isCompactModel(new TextDecoder('utf-16le').decode(src.subarray(listsEnd + 12, stringEnd(listsEnd + 8))));
+  if ((kind === 'H') !== compact) fail('this time switch does not exist in this device');
+  const { at: listAt, size, instanceAt, recordCount, easy600 } = blockParameterList(layout, net, compact, kind);
+  const readInstance = compact ? place => view.getUint16(place, true) : place => view.getUint32(place, true);
+  const index = Array.from({ length: recordCount }, (_, n) => readInstance(listAt + 2 + n * size + instanceAt)).indexOf(number);
+  return { layout, compact, easy600, size, listAt, recordCount, index, at: listAt + 2 + index * size };
+}
+
+const switchDay = (compact, value) => compact ? value - 1 : (value + 6) % 7;
+const switchFileDay = (compact, day) => compact ? day + 1 : (day + 1) % 7;
+
+// { family, kind, channels: [4 × (null | week: { days: [from, to], on: [h, m], off: [h, m] } | year: { on: {year, month, day}, off: {...} })], display: [4 × boolean] }
+// A year is null when the file has no year ("--" in easySoft). A switch without a stored record (easySoft stores one when edited) is empty.
+function readSwitchParameters(buf, net, kind, number) {
+  const ctx = switchParameterContext(buf, net, kind, number);
+  const { layout, at, compact } = ctx, { view, src } = layout;
+  const family = compact ? (ctx.easy600 ? 'easy600' : 'compact') : 'easy800';
+  const result = { family, kind, channels: [null, null, null, null], display: [true, true, true, true] };
+  if (ctx.index < 0) return result;
+  for (let channel = 0; channel < 4; channel++) {
+    if (compact) {
+      const base = at + channel * 25, value = index => view.getInt32(base + 1 + 4 * index, true);
+      result.display[channel] = ctx.easy600 ? src[base] === 1 : src[base] === 0;
+      if (value(0) !== 0) result.channels[channel] = { days: [switchDay(true, value(0)), switchDay(true, value(3))], on: [value(1), value(2)], off: [value(4), value(5)] };
+    } else {
+      const value = field => view.getInt32(at + 29 + 16 * field + 4 * channel, true);
+      result.display[channel] = src[at + 126 + channel] === 1;
+      if (kind === 'HW') {
+        if (value(0) !== -1) result.channels[channel] = { days: [switchDay(false, value(0)), switchDay(false, value(3))], on: [value(1), value(2)], off: [value(4), value(5)] };
+      } else if (value(1) !== 0) {
+        result.channels[channel] = { on: { year: value(0) ? 2000 + value(0) : null, month: value(1), day: value(2) }, off: { year: value(3) ? 2000 + value(3) : null, month: value(4), day: value(5) } };
+      }
+    }
+  }
+  return result;
+}
+
+function setSwitchParameters(buf, net, kind, number, values) {
+  let ctx = switchParameterContext(buf, net, kind, number);
+  if (ctx.index < 0) {
+    buf = addProjectBlockEntry(buf, net, number, ctx.compact, null, kind).buffer;
+    ctx = switchParameterContext(buf, net, kind, number);
+  }
+  const current = readSwitchParameters(buf, net, kind, number);
+  const { layout, compact, at } = ctx, { src, fail } = layout;
+  const channels = values.channels ?? current.channels, display = values.display ?? current.display;
+  const out = src.slice(), data = new DataView(out.buffer);
+  const integer = (value, low, high) => { if (!Number.isInteger(value) || value < low || value > high) fail('value of the time switch outside its range'); return value; };
+  for (let channel = 0; channel < 4; channel++) {
+    const entry = channels[channel];
+    let fields; // the six numbers of the channel in the order of the file
+    if (kind === 'HY') {
+      if (!entry) fields = [0, 0, 0, 0, 0, 0];
+      else {
+        const date = item => [item.year == null ? 0 : integer(item.year, 2000, 2099) - 2000, integer(item.month, 1, 12), integer(item.day, 1, 31)];
+        fields = [...date(entry.on), ...date(entry.off)];
+      }
+    } else if (!entry) fields = compact ? [0, -1, -1, 0, -1, -1] : [-1, -1, -1, -1, -1, -1];
+    else fields = [switchFileDay(compact, integer(entry.days[0], 0, 6)), integer(entry.on[0], 0, 23), integer(entry.on[1], 0, 59), switchFileDay(compact, integer(entry.days[1], 0, 6)), integer(entry.off[0], 0, 23), integer(entry.off[1], 0, 59)];
+    if (compact) {
+      const base = at + channel * 25;
+      out[base] = (ctx.easy600 ? display[channel] : !display[channel]) ? 1 : 0;
+      fields.forEach((value, index) => data.setInt32(base + 1 + 4 * index, value, true));
+    } else {
+      fields.forEach((value, index) => data.setInt32(at + 29 + 16 * index + 4 * channel, value, true));
+      out[at + 126 + channel] = display[channel] ? 1 : 0;
+    }
+  }
+  if (!compact && JSON.stringify([channels, display]) !== JSON.stringify([current.channels, current.display])) out[at + 8] = 1; // easySoft marks an edited record
+  return out.buffer;
 }
 
 // Parameters of an existing timing relay: mode, time range, the two set values (constants) and the display of the
@@ -4604,7 +4715,7 @@ function editorEditOperand(point, row, col, operand, coil, preset, mode = null) 
   const current = operand ?? { type: 1, number: 1, negated: false, fn: 1, text: '' };
   const types = coil ? EDITOR_COILS : EDITOR_CONTACTS;
   if (operand && mode !== 'branch' && ![1, 3, 6].includes(operand.type)) {
-    if (editorTimerParameters(point, row, col, operand) || editorCounterParameters(point, row, col, operand)) return;
+    if (editorTimerParameters(point, row, col, operand) || editorCounterParameters(point, row, col, operand) || editorSwitchParameters(point, row, col, operand)) return;
     // the other function blocks can only be removed as a whole
     editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [], () => {}, null,
       [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
@@ -4724,6 +4835,60 @@ function editorTimerParameters(point, row, col, operand) {
 }
 
 const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
+// Time switches: the weekly switch (H in EASY500/600/700, HW in EASY800) and the yearly switch (HY, EASY800). Four channels, each with days and
+// times (weekly) or two dates (yearly); an empty first day or an empty on date leaves the channel unused.
+const SWITCH_OPERAND_TYPES = { 142: 'HW', 140: 'HY' };
+const SWITCH_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function editorSwitchParameters(point, row, col, operand) {
+  const net = editorSelectedNet();
+  const compactGrid = editorProject.circuits.find(item => item.net === net)?.columnCount === 7;
+  const kind = compactGrid ? ([290, 9].includes(operand.type) ? 'H' : null) : SWITCH_OPERAND_TYPES[operand.type];
+  if (!kind || operand.fn !== 0) return false;
+  let current;
+  try { current = readSwitchParameters(editorBuffer, net, kind, operand.number); } catch (error) { return false; }
+  const year = kind === 'HY', two = value => String(value).padStart(2, '0');
+  const dateText = item => item ? two(item.day) + '.' + two(item.month) + '.' + (item.year ?? '') : '';
+  const fields = [];
+  for (let channel = 0; channel < 4; channel++) {
+    const entry = current.channels[channel], name = t('Channel ' + 'ABCD'[channel]);
+    if (year) {
+      fields.push({ key: 'on' + channel, label: name + ' · ' + t('On') + ' (' + t('DD.MM. or DD.MM.YYYY') + ')', kind: 'text', value: dateText(entry?.on) });
+      fields.push({ key: 'off' + channel, label: t('Off'), kind: 'text', value: dateText(entry?.off) });
+    } else {
+      const days = [['', '–'], ...SWITCH_DAYS.map((day, index) => [String(index), t(day)])];
+      fields.push({ key: 'from' + channel, label: name + ' · ' + t('Days'), kind: 'select', options: days, value: entry ? String(entry.days[0]) : '', half: true });
+      fields.push({ key: 'to' + channel, label: t('to'), kind: 'select', options: days, value: entry ? String(entry.days[1]) : '', half: true });
+      fields.push({ key: 'on' + channel, label: t('On') + ' (HH:MM)', kind: 'text', value: entry ? two(entry.on[0]) + ':' + two(entry.on[1]) : '', half: true });
+      fields.push({ key: 'off' + channel, label: t('Off') + ' (HH:MM)', kind: 'text', value: entry ? two(entry.off[0]) + ':' + two(entry.off[1]) : '', half: true });
+    }
+    fields.push({ key: 'display' + channel, label: t('Show parameters'), kind: 'check', value: current.display[channel] });
+  }
+  const parseTime = text => {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(text.trim());
+    if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) throw new Error(t('Enter the time as HH:MM.'));
+    return [Number(match[1]), Number(match[2])];
+  };
+  const parseDate = text => {
+    const match = /^(\d{1,2})\.(\d{1,2})\.(\d{4})?$/.exec(text.trim());
+    if (!match || Number(match[1]) < 1 || Number(match[1]) > 31 || Number(match[2]) < 1 || Number(match[2]) > 12) throw new Error(t('Enter the date as DD.MM. or DD.MM.YYYY.'));
+    return { day: Number(match[1]), month: Number(match[2]), year: match[3] ? Number(match[3]) : null };
+  };
+  editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), fields, values => {
+    const channels = [], display = [];
+    for (let channel = 0; channel < 4; channel++) {
+      display.push(values['display' + channel]);
+      if (year) channels.push(values['on' + channel].trim() ? { on: parseDate(values['on' + channel]), off: parseDate(values['off' + channel]) } : null);
+      else if (values['from' + channel] === '') channels.push(null);
+      else {
+        if (values['to' + channel] === '') throw new Error(t('Select both days.'));
+        channels.push({ days: [Number(values['from' + channel]), Number(values['to' + channel])], on: parseTime(values['on' + channel]), off: parseTime(values['off' + channel]) });
+      }
+    }
+    editorCommit(setSwitchParameters(editorBuffer, net, kind, operand.number, { channels, display }), t('Parameters changed.'));
+  });
+  return true;
+}
+
 const isCounterOperand = operand => (operand.type > COUNTER_CLASS && operand.type <= COUNTER_CLASS + 8) || operand.type === COMPACT_COUNTER_TYPE || operand.type === EASY600_COUNTER_TYPE;
 
 // Operands of a counter relay (easy800): set values SH, SL, SV, output QV and the parameter display; returns false when they cannot be read.
