@@ -2615,7 +2615,13 @@ function blockParameterList(layout, net, compact, counter) {
   if (slot >= sets.length) fail('no parameter list for NET-ID ' + net);
   let at = sets[slot];
   // the EASY600 count word of the timing relays is at a fixed place (the counts before it are not a list of slots there)
-  if (switchKind && compact) at += easy600 ? 58 : -6; // the weekly time switches of the compact devices
+  if (switchKind && compact && easy600) {
+    // EASY600: the weekly switches follow the counters, which follow the timing relays (both lists have a variable length)
+    const timerAt = at + 54, timers = view.getUint16(timerAt, true);
+    const counterAt = timerAt + 2 + timers * (EASY600_TIMER_RECORD.length / 2), counters = view.getUint16(counterAt, true);
+    if (timers > 99 || counters > 99) fail('parameter lists not known');
+    at = counterAt + 2 + counters * EASY600_COUNTER_SIZE;
+  } else if (switchKind && compact) at -= 6; // EASY500/700: the weekly switches are in front of the timing relays
   else if (easy600) at += 54;
   else for (let index = 0; index < TIMER_SLOT; index++) {
     const count = view.getUint16(at, true);
@@ -2733,7 +2739,7 @@ function addProjectBlockEntry(buf, net, number, compact, requested, kind = 'time
 // switch H (102 bytes). A channel of a weekly switch has two days, an on and an off time; a channel of a yearly switch an on and an off date.
 // Days are Mon 0 … Sun 6 in this API; the files use Sun 0, Mon 1 … Sat 6 (EASY800) and Mon 1 … Sun 7 (EASY500/600/700).
 const SWITCH_KINDS = { HW: { slot: 5, cls: 141, families: [141, 142], year: false }, HY: { slot: 6, cls: 139, families: [139, 140], year: true } };
-const COMPACT_SWITCH_SIZE = 102, EASY800_SWITCH_HEADER = { HW: 0xb0, HY: 0x8c };
+const EASY600_COUNTER_SIZE = 9, COMPACT_SWITCH_SIZE = 102, EASY800_SWITCH_HEADER = { HW: 0xb0, HY: 0x8c };
 
 function defaultSwitchRecord(kind, number, easy600) {
   if (kind === 'H') {
@@ -2859,7 +2865,7 @@ function compactCounterList(layout, net) {
   const at = timers.at + 2 + timers.recordCount * timers.size;
   const recordCount = layout.view.getUint16(at, true);
   if (recordCount > 99) layout.fail('parameter lists not known');
-  return { at, size: timers.easy600 ? 9 : 21, instanceAt: timers.easy600 ? 5 : 0, recordCount, easy600: timers.easy600 };
+  return { at, size: timers.easy600 ? EASY600_COUNTER_SIZE : 21, instanceAt: timers.easy600 ? 5 : 0, recordCount, easy600: timers.easy600 };
 }
 
 // A counter of a compact device without stored parameters (easySoft stores a record when a value was edited) has index -1.
