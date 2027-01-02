@@ -345,3 +345,18 @@ test('editor reads and writes counters and timing relays as set values of easy70
     return [one.i1Operand, two.mode, two.base, two.i1Operand, two.i2, new Uint8Array(buf).every((byte, index) => byte === new Uint8Array(editorBuffer)[index])];
   })).toEqual([{operand: 'C', number: 1}, 'on-off-delayed', 'MS', {operand: 'T', number: 1}, 170, true]);
 });
+
+test('editor reads and writes the counter or timing relay as set value of an easy700 counter', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy700-counter-variants.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // C01 counts up to T02, C02 to C01; a constant replaces the source
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), read = number => readCounterParameters(editorBuffer, net, number);
+    const buf = setCounterParameters(editorBuffer, net, 2, {value: 77});
+    return [read(1).source, read(2).source, read(2).display, readCounterParameters(buf, net, 2).value, readCounterParameters(buf, net, 2).source];
+  })).toEqual([{operand: 'T', number: 2}, {operand: 'C', number: 1}, false, 77, null]);
+  await page.locator('.ed-hit-cell[data-row="4"][data-col="6"]').click({force: true});
+  await expect(page.locator('.ed-pop')).toContainText('Source of the set value');
+});

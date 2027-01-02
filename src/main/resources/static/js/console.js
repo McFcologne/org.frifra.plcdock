@@ -3061,10 +3061,11 @@ function readCounterParameters(buf, net, number) {
   if (ctx.compact) {
     // one set value (0 to 9999, a constant) and the parameter display; without a stored record the defaults apply
     const family = ctx.easy600 ? 'easy600' : 'compact';
-    if (ctx.index < 0) return { family, value: 0, display: true };
-    return ctx.easy600
-      ? { family, value: view.getUint32(at + 1, true), display: src[at] === 1 }
-      : { family, value: view.getUint32(at + 12, true), display: src[at + 20] === 0 };
+    if (ctx.index < 0) return { family, value: 0, source: null, display: true };
+    if (ctx.easy600) return { family, value: view.getUint32(at + 1, true), source: null, display: src[at] === 1 };
+    // EASY500/700: the set value is a constant or the current value of a counter (C) or timing relay (T): marker at offset 8, value or number at offset 12
+    const marker = view.getUint32(at + 8, true), name = Object.keys(COMPACT_TIMER_SOURCES).find(key => COMPACT_TIMER_SOURCES[key] === marker);
+    return { family, value: name ? null : view.getUint32(at + 12, true), source: name ? { operand: name, number: view.getUint32(at + 12, true) } : null, display: src[at + 20] === 0 };
   }
   const result = { family: 'easy800', display: src[at + size - 2] === 1 };
   for (const [key, offset] of Object.entries(COUNTER_FIELDS)) result[key] = readEasy800Operand(view, at + offset);
@@ -3078,11 +3079,15 @@ function setCounterParameters(buf, net, number, values) {
   const { src, fail } = layout;
   const current = readCounterParameters(buf, net, number);
   if (ctx.compact) {
-    const value = values.value ?? current.value, display = values.display ?? current.display;
-    if (!Number.isInteger(value) || value < 0 || value > 9999) fail('set value outside the range of the device');
+    const source = values.source !== undefined ? values.source : values.value !== undefined ? null : current.source;
+    const value = values.value ?? current.value ?? 0, display = values.display ?? current.display;
+    if (source) {
+      if (ctx.easy600) fail('operands as set values can only be set in easy700 and easy800 devices');
+      if (!(source.operand in COMPACT_TIMER_SOURCES) || !Number.isInteger(source.number) || source.number < 1 || source.number > 16) fail('this operand cannot be used here');
+    } else if (!Number.isInteger(value) || value < 0 || value > 9999) fail('set value outside the range of the device');
     const record = new Uint8Array(size), fields = new DataView(record.buffer);
     if (ctx.easy600) { record[0] = display ? 1 : 0; fields.setUint32(1, value, true); fields.setUint32(5, number, true); }
-    else { fields.setUint32(0, number, true); fields.setUint32(8, TIME_CONSTANT, true); fields.setUint32(12, value, true); record[20] = display ? 0 : 1; }
+    else { fields.setUint32(0, number, true); fields.setUint32(8, source ? COMPACT_TIMER_SOURCES[source.operand] : TIME_CONSTANT, true); fields.setUint32(12, source ? source.number : value, true); record[20] = display ? 0 : 1; }
     const out = src.slice();
     if (ctx.index >= 0) { out.set(record, at); return out.buffer; }
     // a counter without stored parameters gets a record, in the order of the numbers
@@ -4972,12 +4977,15 @@ function editorCounterParameters(point, row, col, operand) {
   if (compactGrid !== (current.family !== 'easy800')) return false;
   if (compactGrid) {
     // EASY500, 600 and 700: one set value and the parameter display
+    const sources = current.family === 'compact';
     editorPopup(point, operandName(operand) + ' · ' + t('row') + ' ' + String(row).padStart(3, '0'), [
-      { key: 'value', label: t('Set value') + ' (0…9999)', kind: 'text', value: String(current.value) },
+      ...(sources ? [{ key: 'kind', label: t('Source of the set value'), kind: 'select', options: [['const', t('Constant')], ...Object.keys(COMPACT_TIMER_SOURCES).map(name => [name, name])], value: current.source?.operand ?? 'const' }] : []),
+      { key: 'value', label: t('Set value') + ' (0…9999)', kind: 'text', value: String(current.source ? current.source.number : current.value) },
       { key: 'display', label: t('Show parameters'), kind: 'check', value: current.display }
     ], values => {
-      if (!/^\d+$/.test(values.value.trim())) throw new Error(t('Enter a whole number.'));
-      editorCommit(setCounterParameters(editorBuffer, net, operand.number, { value: Number(values.value), display: values.display }), t('Parameters changed.'));
+      if (!/^\d+$/.test(values.value.trim())) throw new Error(t(sources && values.kind !== 'const' ? 'Enter the number of the operand.' : 'Enter a whole number.'));
+      const next = sources && values.kind !== 'const' ? { source: { operand: values.kind, number: Number(values.value) } } : { source: null, value: Number(values.value) };
+      editorCommit(setCounterParameters(editorBuffer, net, operand.number, { ...next, display: values.display }), t('Parameters changed.'));
     }, null, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
     return true;
   }
