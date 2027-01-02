@@ -2582,6 +2582,7 @@ const COUNTER_FAMILIES = [100, 101, 102, 103, 104, 105, 106, 107, 108, 264, 265,
 // parameter record of a counter in an easy800 device (92 bytes, the block number in the dword at offset 9)
 const DEFAULT_COUNTER_RECORD = '447f080102000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
 const COMPACT_TIMER_TYPE = 294;
+const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
 const EASY600_TIMER_TYPE = 8;
 // parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
 const COMPACT_TIMER_RECORD = '01000000000000000000000087000000000000000000000000000000010000';
@@ -2658,8 +2659,18 @@ function blockParameterList(layout, net, compact, counter) {
     const counterAt = timerAt + 2 + timers * (EASY600_TIMER_RECORD.length / 2), counters = view.getUint16(counterAt, true);
     if (timers > 99 || counters > 99) fail('parameter lists not known');
     at = counterAt + 2 + counters * EASY600_COUNTER_SIZE;
-  } else if (switchKind && compact) at -= 6; // EASY500/700: the weekly switches are in front of the timing relays
-  else if (easy600) at += 54;
+  } else if (compact && !easy600) {
+    // EASY500/700: the set starts 64 bytes before the position above; slot 29 holds the weekly switches (102 bytes per record), the timing
+    // relays are slot 59 and the other lists in front of them are empty (slots 6 and 7 hold a fixed marker)
+    const start = at - 64;
+    let place = start;
+    for (let index = 0; index < 59; index++) {
+      const count = view.getUint16(place, true);
+      if (index === 29) { if (count > 99) fail('parameter lists not known'); place += 2 + count * COMPACT_SWITCH_SIZE; }
+      else { if (count && index !== 6 && index !== 7) fail('parameter lists not known'); place += 2; } // slots 6 and 7 hold a fixed marker (0xFFFF, 0x00FF)
+    }
+    at = switchKind ? start + 58 : place;
+  } else if (easy600) at += 54;
   else for (let index = 0; index < TIMER_SLOT; index++) {
     const count = view.getUint16(at, true);
     if (compact ? count : (count && !BLOCK_LISTS[index])) fail('parameter lists not known');
@@ -4877,7 +4888,6 @@ function editorTimerParameters(point, row, col, operand) {
   return true;
 }
 
-const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
 // Time switches: the weekly switch (H in EASY500/600/700, HW in EASY800) and the yearly switch (HY, EASY800). Four channels, each with days and
 // times (weekly) or two dates (yearly); an empty first day or an empty on date leaves the channel unused.
 const SWITCH_OPERAND_TYPES = { 142: 'HW', 140: 'HY' };

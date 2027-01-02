@@ -241,6 +241,15 @@ test('editor reads and writes the time switches of easy500/600/700 and easy800',
   expect(await read('HW', 2)).toMatchObject({channels: [{days: [5, 6], on: [8, 0], off: [23, 59]}, {days: [0, 2], on: [12, 0], off: [13, 15]}, null, null], display: [false, false, true, true]});
   expect(await read('HY', 1)).toMatchObject({channels: [
     {on: {year: null, month: 4, day: 1}, off: {year: null, month: 9, day: 30}}, {on: {year: 2027, month: 9, day: 3}, off: {year: 2027, month: 10, day: 8}}, null, null], display: [true, false, true, true]});
+  // easy500/700: the weekly switches stand in front of the timing relays, so timing relays and counters are found behind them
+  await load('easy700-timeswitches.e60');
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), before = JSON.stringify([1, 2, 3].map(number => readSwitchParameters(editorBuffer, net, 'H', number)));
+    let buf = addProjectBlockEntry(editorBuffer, net, 1, true, 'on-delayed', 'timer').buffer;
+    buf = setTimerParameters(buf, net, 1, {i1: 12000});
+    buf = setCounterParameters(buf, net, 1, {value: 123});
+    return before === JSON.stringify([1, 2, 3].map(number => readSwitchParameters(buf, net, 'H', number))) && readTimerParameters(buf, net, 1).i1 === 12000 && readCounterParameters(buf, net, 1).value === 123;
+  })).toBe(true);
   // the weekly switches of easy600 follow the counters and timing relays: with stored parameters of both they are found and read correctly
   await load('easy600-timers-counters-switches.e60');
   expect(await read('H', 3)).toMatchObject(week);
