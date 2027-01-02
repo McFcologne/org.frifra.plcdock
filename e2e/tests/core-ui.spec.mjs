@@ -315,3 +315,19 @@ test('editor places and removes counters and timing relays of easy500/600/700', 
   await expect(page.locator('#ed-status')).toContainText('Parameters changed');
   expect((await state()).counters).toEqual([42, 9]);
 });
+
+test('editor removes easy800 timing relays and counters with their parameters', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy800-block-operands.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // T01 (first rung) and C01 (first counter rung) are removed, T02 and C02 keep their operands
+  for (const row of [1, 21]) {
+    await page.locator(`.ed-hit-cell[data-row="${row}"][data-col="8"]`).click({force: true});
+    await page.getByRole('button', {name: 'Remove function block'}).click();
+  }
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), read = (fn, number) => { try { return fn(editorBuffer, net, number).i1Operand || fn(editorBuffer, net, number).sh; } catch (error) { return null; } };
+    return [read(readTimerParameters, 1), read(readTimerParameters, 2), read(readCounterParameters, 1), read(readCounterParameters, 2)];
+  })).toEqual([null, {operand: 'AR', number: 1}, null, {operand: 'MW', number: 5}]);
+});
