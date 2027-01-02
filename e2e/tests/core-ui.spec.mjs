@@ -120,13 +120,20 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
   await page.locator('.ed-hit-slot[data-row="1"][data-col="6"]').click({force: true});
   await expect(page.locator('.ed-pop select').last().locator('option')).toHaveCount(6);
 
-  // the placed relay gets its mode and time range changed and a set value entered in the parameter popup
+  // T01 is still used by its contact, so the stored mode (on-delayed) is kept: another mode is refused at placement
   await page.locator('.ed-pop select').last().selectOption({label: 'flashing'});
+  await page.locator('.ed-pop input[type=number]').fill('1');
+  await page.locator('.ed-pop button[type=submit]').click();
+  await expect(page.locator('#ed-status')).toContainText('another mode');
+  await page.locator('.ed-el[data-type="40"]').click();
+  await page.locator('.ed-hit-slot[data-row="1"][data-col="6"]').click({force: true});
   await page.locator('.ed-pop input[type=number]').fill('1');
   await page.locator('.ed-pop button[type=submit]').click();
   await expect(page.locator('#ed-status')).toContainText('Function block placed');
   await page.locator('.ed-hit-cell[data-row="1"][data-col="6"]').click({force: true});
   const popup = page.locator('.ed-pop');
+  // the placed relay gets its mode and time range changed and a set value entered in the parameter popup
+  await popup.locator('label', {hasText: /^Mode/}).locator('select').selectOption({label: 'flashing'});
   const i1 = popup.locator('label', {hasText: /^Set value I1/}).locator('input');
   const range = popup.locator('label', {hasText: /^Time range/}).locator('select');
   await i1.fill('90.000');
