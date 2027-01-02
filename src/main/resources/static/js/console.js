@@ -4555,6 +4555,9 @@ function formatTimerValue(range, units) {
   return Math.floor(units / 60) + ':' + String(units % 60).padStart(2, '0');
 }
 
+// Stored unit of a time range in milliseconds: S in ms, M:S in seconds, H:M in minutes.
+const TIMER_UNIT_MS = { S: 1, MS: 1000, HM: 60000 };
+
 function parseTimerValue(range, text) {
   const match = range === 'S' ? /^(\d+)(?:[.,](\d{1,3}))?$/.exec(text.trim()) : /^(\d+):(\d{1,2})$/.exec(text.trim());
   if (!match) throw new Error(t('Enter a time as seconds.milliseconds (12.345) or as 12:34.'));
@@ -4577,6 +4580,7 @@ function editorTimerParameters(point, row, col, operand) {
   const single = current.family === 'easy600';
   const show = (range, units) => units === null ? '' : formatTimerValue(range, units);
   let shown = current.base;
+  const exact = { i1: current.i1 === null ? null : current.i1 * TIMER_UNIT_MS[current.base], i2: current.i2 === null ? null : current.i2 * TIMER_UNIT_MS[current.base] };
   const fields = [
     { key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(modes), value: current.mode },
     { key: 'base', label: t('Time range'), kind: 'select', options: [['S', 'S'], ['MS', 'M:S'], ['HM', 'H:M']], value: current.base, half: true },
@@ -4590,10 +4594,15 @@ function editorTimerParameters(point, row, col, operand) {
     if (!single && values.i2.trim() !== '') next.i2 = parseTimerValue(values.base, values.i2);
     editorCommit(setTimerParameters(editorBuffer, net, operand.number, next), t('Parameters changed.'));
   }, (changed, inputs) => {
-    // another range shows the same numbers in its own notation
-    if (changed !== inputs.base) return;
-    for (const key of single ? ['i1'] : ['i1', 'i2']) {
-      try { if (inputs[key].value.trim() !== '') inputs[key].value = formatTimerValue(changed.value, parseTimerValue(shown, inputs[key].value)); } catch (error) { /* stays as typed */ }
+    // another range keeps the time and shows it in its own unit; the exact time is remembered so that switching back and forth loses nothing
+    const keys = single ? ['i1'] : ['i1', 'i2'];
+    if (changed !== inputs.base) {
+      const key = keys.find(name => changed === inputs[name]);
+      if (key) { try { exact[key] = changed.value.trim() === '' ? null : parseTimerValue(shown, changed.value) * TIMER_UNIT_MS[shown]; } catch (error) { exact[key] = null; } }
+      return;
+    }
+    for (const key of keys) {
+      if (exact[key] !== null && exact[key] !== undefined) inputs[key].value = formatTimerValue(changed.value, Math.floor(exact[key] / TIMER_UNIT_MS[changed.value]));
     }
     shown = changed.value;
   }, [{ label: t('Remove function block'), run: () => editorRemoveElement(row, col) }]);
@@ -4616,7 +4625,7 @@ function editorPlaceTimer(point, row, col, coil) {
     { key: 'part', label: t('Part'), kind: 'select', options: editorOptions(parts), value: coil ? 'EN' : 'Q1', half: true },
     { key: 'number', label: t('Number'), kind: 'number', value: next, half: true },
     ...(coil ? [{ key: 'mode', label: t('Mode'), kind: 'select', options: editorOptions(Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= highestMode).map(([key, label]) => [key, t(label)]))), value: 'on-delayed' }] : [])
-  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Double click the block to set its times.')));
+  ], values => editorCommit(placeProjectBlock(editorBuffer, net, row, col, { part: values.part, number: values.number, mode: coil ? values.mode : undefined }), t('Function block placed.') + ' ' + t('Click the block to set its times.')));
 }
 
 // Counter (easy800, default parameters): coil C..C_ (count) or C..RE (reset) in the last column, contact C..OF elsewhere.

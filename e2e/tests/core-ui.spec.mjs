@@ -126,12 +126,21 @@ test('editor reads EASY600 with its compact grid and timer contact', async ({pag
   await expect(page.locator('#ed-status')).toContainText('Function block placed');
   await page.locator('.ed-hit-cell[data-row="1"][data-col="6"]').click({force: true});
   const popup = page.locator('.ed-pop');
-  await popup.locator('label', {hasText: /^Time range/}).locator('select').selectOption('HM');
-  await popup.locator('label', {hasText: /^Set value I1/}).locator('input').fill('1:30');
+  const i1 = popup.locator('label', {hasText: /^Set value I1/}).locator('input');
+  const range = popup.locator('label', {hasText: /^Time range/}).locator('select');
+  await i1.fill('90.000');
+  // a changed time range converts the time to its unit: 90 s is 1:30 as M:S and 1 min as H:M
+  await range.selectOption('MS');
+  await expect(i1).toHaveValue('1:30');
+  await range.selectOption('HM');
+  await expect(i1).toHaveValue('0:01');
+  // switching back shows the exact time again
+  await range.selectOption('MS');
+  await expect(i1).toHaveValue('1:30');
   await popup.locator('button[type=submit]').click();
   await expect(page.locator('#ed-status')).toContainText('Parameters changed');
   expect(await page.evaluate(() => {
     const number = editorProject.circuits[0].rows.find(row => row.row === 1).columns[6].operand.number;
     return readTimerParameters(editorBuffer, editorSelectedNet(), number);
-  })).toMatchObject({mode: 'flashing', base: 'HM', i1: 90, display: true, family: 'easy600'});
+  })).toMatchObject({mode: 'flashing', base: 'MS', i1: 90, display: true, family: 'easy600'});
 });

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- E60 editor (experimental): a double click on a timing relay opens its parameters. Mode, time range (S, M:S, H:M), the set values I1 and I2 (constants) and the parameter display can be changed in easy500, easy600, easy700 and easy800 devices; changing the mode of an easy800 relay also updates its registry entry. The written records equal the ones saved by easySoft 6.30 Pro in the test series. Operands as set values are still set in easySoft.
+- E60 editor (experimental): a click on a timing relay opens its parameters. Mode, time range (S, M:S, H:M), the set values I1 and I2 (constants) and the parameter display can be changed in easy500, easy600, easy700 and easy800 devices; changing the time range converts the entered times to the new unit; changing the mode of an easy800 relay also updates its registry entry. The written records equal the ones saved by easySoft 6.30 Pro in the test series. Operands as set values are still set in easySoft.
 
 ## 0.9.0
 
