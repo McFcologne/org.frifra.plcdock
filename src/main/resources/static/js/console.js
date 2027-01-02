@@ -2582,6 +2582,8 @@ const COUNTER_FAMILIES = [100, 101, 102, 103, 104, 105, 106, 107, 108, 264, 265,
 // parameter record of a counter in an easy800 device (92 bytes, the block number in the dword at offset 9)
 const DEFAULT_COUNTER_RECORD = '447f080102000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100';
 const COMPACT_TIMER_TYPE = 294;
+// set value of a timing relay in EASY500/700 taken from the current value of a counter or another timing relay: the operand types of the grid, then the number
+const COMPACT_TIMER_SOURCES = { C: 288, T: 294 };
 const COMPACT_COUNTER_TYPE = 288, EASY600_COUNTER_TYPE = 7;
 const EASY600_TIMER_TYPE = 8;
 // parameter record of a timing relay in the compact devices (31 bytes, the block number in the first dword)
@@ -2953,6 +2955,10 @@ function readTimerParameters(buf, net, number) {
     if (u32(at1) === TIME_CONSTANT) i1 = u32(at1 + 4) * scale;
     if (u32(at2) === TIME_CONSTANT) i2 = u32(at2 + 4) * scale;
     if (family === 'easy800') { i1Operand = readEasy800Operand(view, at + at1); i2Operand = readEasy800Operand(view, at + at2); }
+    else {
+      const source = fieldAt => { const name = Object.keys(COMPACT_TIMER_SOURCES).find(key => COMPACT_TIMER_SOURCES[key] === u32(fieldAt)); return name ? { operand: name, number: u32(fieldAt + 4) } : null; };
+      i1Operand = source(at1); i2Operand = source(at2);
+    }
   }
   const mode = Object.keys(TIMER_MODES).find(key => TIMER_MODES[key].mode === modeValue);
   return { mode, base: TIMER_RANGES[base], i1, i2, i1Operand, i2Operand, display, family };
@@ -2973,9 +2979,14 @@ function setTimerParameters(buf, net, number, values) {
   const i1 = values.i1 ?? current.i1 ?? current.i1Operand;
   const i2 = twoTimes ? (values.i2 ?? current.i2 ?? current.i2Operand ?? 0) : (isOperand(i1) ? null : 0);
   if (i1 === null || i1 === undefined) fail('the set value of this relay is not a constant: give a value');
-  if (family !== 'easy800' && (isOperand(i1) || isOperand(i2))) fail('operands as set values can only be set in easy800 devices');
+  if (family !== 'easy800' && family !== 'compact' && (isOperand(i1) || isOperand(i2))) fail('operands as set values can only be set in easy700 and easy800 devices');
   const step = range === 'S' ? (family === 'easy800' ? 5 : 10) : 1, limit = timerLimit(family, range);
   for (const value of twoTimes ? [i1, i2] : [i1]) {
+    if (isOperand(value) && family === 'compact') {
+      if (!(value.operand in COMPACT_TIMER_SOURCES)) fail('this operand cannot be used here');
+      if (!Number.isInteger(value.number) || value.number < 1 || value.number > 16) fail('operand number outside the range of the device');
+      continue;
+    }
     if (isOperand(value)) { checkEasy800Operand(value, fail); continue; }
     if (!Number.isInteger(value) || value < 0 || value > limit || value % step) fail('time outside the range of the device');
   }
@@ -2994,8 +3005,14 @@ function setTimerParameters(buf, net, number, values) {
     const scale = range === 'S' ? 10 : 1;
     data.setUint32(at + 4, TIMER_MODES[mode].mode, true);
     data.setUint32(at + 8, baseValue, true);
-    data.setUint32(at + 12, TIME_CONSTANT, true); data.setUint32(at + 16, i1 / scale, true); out[at + 28] = 1;
-    data.setUint32(at + 20, twoTimes ? TIME_CONSTANT : 0, true); data.setUint32(at + 24, twoTimes ? i2 / scale : 0, true); out[at + 29] = twoTimes ? 1 : 0;
+    // a constant is the marker 0x87 with the time and flag 1; a counter or timing relay is its operand type with the number and flag 0
+    const putInput = (fieldAt, flagAt, slot) => {
+      const constant = slot !== null && !isOperand(slot);
+      data.setUint32(at + fieldAt, slot === null ? 0 : constant ? TIME_CONSTANT : COMPACT_TIMER_SOURCES[slot.operand], true);
+      data.setUint32(at + fieldAt + 4, slot === null ? 0 : constant ? slot / scale : slot.number, true);
+      out[at + flagAt] = constant ? 1 : 0;
+    };
+    putInput(12, 28, i1); putInput(20, 29, twoTimes ? i2 : null);
     out[at + 30] = display ? 0 : 1;
   } else {
     data.setUint32(at + 0x21, TIMER_MODES[mode].mode, true);
@@ -4837,7 +4854,8 @@ function editorTimerParameters(point, row, col, operand) {
   if (!current.mode) return false;
   const limit = current.family === 'easy600' ? 5 : current.family === 'compact' ? 7 : 9;
   const modes = Object.fromEntries(Object.entries(TIMER_MODE_LABELS).filter(([key]) => TIMER_MODES[key].mode <= limit).map(([key, label]) => [key, t(label)]));
-  const single = current.family === 'easy600', operands = current.family === 'easy800';
+  const single = current.family === 'easy600', operands = current.family === 'easy800' || current.family === 'compact';
+  const sources = current.family === 'compact' ? Object.keys(COMPACT_TIMER_SOURCES) : Object.keys(EASY800_OPERANDS);
   const keys = single ? ['i1'] : ['i1', 'i2'];
   const show = (range, units) => units === null ? '' : formatTimerValue(range, units);
   let shown = current.base;
@@ -4851,7 +4869,7 @@ function editorTimerParameters(point, row, col, operand) {
     const units = current[key], slot = current[key + 'Operand'];
     exact[key] = units === null ? null : units * TIMER_UNIT_MS[current.base];
     kindOf[key] = slot ? slot.operand : 'const';
-    if (operands) fields.push({ key: key + 'kind', label: t(key === 'i1' ? 'Source I1' : 'Source I2'), kind: 'select', options: [['const', t('Constant')], ...Object.keys(EASY800_OPERANDS).map(name => [name, name])], value: kindOf[key] });
+    if (operands) fields.push({ key: key + 'kind', label: t(key === 'i1' ? 'Source I1' : 'Source I2'), kind: 'select', options: [['const', t('Constant')], ...sources.map(name => [name, name])], value: kindOf[key] });
     const caption = t(key === 'i1' ? 'Set value I1' : 'Set value I2') + (key === 'i2' ? ' (' + t('modes with two times') + ')' : '');
     fields.push({ key, label: caption, kind: 'text', value: slot ? String(slot.number) : show(current.base, units) });
   }

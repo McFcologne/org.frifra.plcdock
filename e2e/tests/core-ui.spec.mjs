@@ -331,3 +331,17 @@ test('editor removes easy800 timing relays and counters with their parameters', 
     return [read(readTimerParameters, 1), read(readTimerParameters, 2), read(readCounterParameters, 1), read(readCounterParameters, 2)];
   })).toEqual([null, {operand: 'AR', number: 1}, null, {operand: 'MW', number: 5}]);
 });
+
+test('editor reads and writes counters and timing relays as set values of easy700 timing relays', async ({page, app}) => {
+  await page.goto(app.baseURL + '/index.html');
+  await page.getByRole('button', {name: 'E60 Editor'}).click();
+  await page.locator('#ed-file').setInputFiles(path.join(root, 'examples/e60/easy700-timer-variants.e60'));
+  await expect(page.locator('#ed-status')).toContainText('Project loaded');
+  // C01 as set value of T01; T02 is on/off-delayed in minutes and seconds with T01 as I1 and 2:50 as I2
+  expect(await page.evaluate(() => {
+    const net = editorSelectedNet(), one = readTimerParameters(editorBuffer, net, 1), two = readTimerParameters(editorBuffer, net, 2);
+    let buf = setTimerParameters(editorBuffer, net, 1, {i1: {operand: 'T', number: 2}});
+    buf = setTimerParameters(buf, net, 1, {i1: {operand: 'C', number: 1}});
+    return [one.i1Operand, two.mode, two.base, two.i1Operand, two.i2, new Uint8Array(buf).every((byte, index) => byte === new Uint8Array(editorBuffer)[index])];
+  })).toEqual([{operand: 'C', number: 1}, 'on-off-delayed', 'MS', {operand: 'T', number: 1}, 170, true]);
+});
